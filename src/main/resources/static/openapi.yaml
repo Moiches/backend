@@ -189,6 +189,8 @@ paths:
                     references: Portón negro junto a la papelería
                     isDefault: true
                 orders: ['3010091676', '30100916760987', '632005897']
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -252,6 +254,8 @@ paths:
                 code: EMAIL_ALREADY_REGISTERED
         '412':
           $ref: '#/components/responses/PreconditionFailed'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
     delete:
       tags: [Customers]
       operationId: deleteCustomer
@@ -262,6 +266,8 @@ paths:
       responses:
         '204':
           description: Cliente borrado.
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -334,6 +340,8 @@ paths:
                 detail: El cliente ya tiene 10 direcciones de envío; borra una antes de agregar otra.
                 instance: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc/addresses
                 code: ADDRESS_LIMIT_REACHED
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
     get:
       tags: [ShippingAddresses]
       operationId: listShippingAddresses
@@ -372,6 +380,8 @@ paths:
                   state: Puebla
                   references: null
                   isDefault: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -404,6 +414,8 @@ paths:
                 state: Ciudad de México
                 references: Portón negro junto a la papelería
                 isDefault: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -456,6 +468,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/CustomerOrAddressNotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
     delete:
       tags: [ShippingAddresses]
       operationId: deleteShippingAddress
@@ -464,10 +478,14 @@ paths:
       responses:
         '204':
           description: Dirección borrada.
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/CustomerOrAddressNotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /api/v1/customers/{userId}/orders:
     parameters:
@@ -692,6 +710,8 @@ paths:
                         displayName: null
                         deliveryStatus: null
                         detailAvailable: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1031,6 +1051,26 @@ components:
             detail: El recurso cambió desde que lo consultaste; vuelve a leerlo y repite el cambio.
             instance: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc
             code: PRECONDITION_FAILED
+    ServiceUnavailable:
+      description: |
+        Otros cambios simultáneos al mismo cliente se guardaron primero en cada intento. Es pasajero: repite la solicitud después de los segundos de `Retry-After`.
+      headers:
+        Retry-After:
+          description: Segundos que conviene esperar antes de repetir la solicitud.
+          schema:
+            type: integer
+            example: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Servicio no disponible
+            status: 503
+            detail: El servicio no pudo atender la solicitud; intenta más tarde.
+            instance: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc/addresses
+            code: SERVICE_UNAVAILABLE
 
   schemas:
     CustomerCreateRequest:

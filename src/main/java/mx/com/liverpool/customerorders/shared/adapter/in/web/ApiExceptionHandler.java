@@ -3,6 +3,7 @@ package mx.com.liverpool.customerorders.shared.adapter.in.web;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import mx.com.liverpool.customerorders.shared.domain.InvalidValueException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
@@ -11,8 +12,10 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.Nullable;
+import org.springframework.validation.Errors;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -50,20 +53,28 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     return handleExceptionInternal(ex, problem, new HttpHeaders(), status, request);
   }
 
+  /**
+   * Responde 400 cuando un dato no cumple una regla del dominio.
+   *
+   * @param ex el error, con el dato y la regla
+   * @param request la solicitud en curso
+   * @return la respuesta Problem Details con el dato en {@code invalidFields}
+   */
+  @ExceptionHandler(InvalidValueException.class)
+  public ResponseEntity<Object> handleInvalidValue(InvalidValueException ex, WebRequest request) {
+    HttpStatus status = HttpStatus.BAD_REQUEST;
+    InvalidField field = new InvalidField(ex.field(), ex.getMessage());
+    ProblemDetail problem = validationProblem(status, List.of(field));
+    return handleExceptionInternal(ex, problem, new HttpHeaders(), status, request);
+  }
+
   @Override
   protected ResponseEntity<Object> handleMethodArgumentNotValid(
       MethodArgumentNotValidException ex,
       HttpHeaders headers,
       HttpStatusCode status,
       WebRequest request) {
-    List<InvalidField> invalidFields = new ArrayList<>();
-    for (FieldError error : ex.getBindingResult().getFieldErrors()) {
-      invalidFields.add(new InvalidField(error.getField(), message(error)));
-    }
-    for (ObjectError error : ex.getBindingResult().getGlobalErrors()) {
-      invalidFields.add(new InvalidField(error.getObjectName(), message(error)));
-    }
-    ProblemDetail problem = validationProblem(status, invalidFields);
+    ProblemDetail problem = validationProblem(status, toInvalidFields(ex.getBindingResult()));
     return handleExceptionInternal(ex, problem, headers, status, request);
   }
 
@@ -75,6 +86,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
       WebRequest request) {
     List<InvalidField> invalidFields = new ArrayList<>();
     for (ParameterValidationResult result : ex.getParameterValidationResults()) {
+      // Un cuerpo con @Valid llega como ParameterErrors: se reporta cada campo por su nombre,
+      // no el nombre del parámetro que recibe el cuerpo.
+      if (result instanceof ParameterErrors errors) {
+        invalidFields.addAll(toInvalidFields(errors));
+        continue;
+      }
       String name =
           Objects.requireNonNullElse(
               result.getMethodParameter().getParameterName(), DEFAULT_PARAMETER_NAME);
@@ -121,6 +138,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
       ProblemDetails.describe(problem, ErrorCode.forStatus(statusCode));
     }
     return response;
+  }
+
+  private static List<InvalidField> toInvalidFields(Errors errors) {
+    List<InvalidField> invalidFields = new ArrayList<>();
+    for (FieldError error : errors.getFieldErrors()) {
+      invalidFields.add(new InvalidField(error.getField(), message(error)));
+    }
+    for (ObjectError error : errors.getGlobalErrors()) {
+      invalidFields.add(new InvalidField(error.getObjectName(), message(error)));
+    }
+    return invalidFields;
   }
 
   private static ProblemDetail validationProblem(

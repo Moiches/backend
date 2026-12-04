@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -12,8 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import mx.com.liverpool.customerorders.shared.adapter.in.web.security.ApiKeyAuthenticationFilter;
 import mx.com.liverpool.customerorders.shared.config.SecurityConfig;
+import mx.com.liverpool.customerorders.shared.domain.InvalidValueException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -23,7 +26,9 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -53,6 +58,29 @@ class ApiExceptionHandlerTest {
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
         .andExpect(jsonPath("$.invalidFields[0].field").value("name"))
         .andExpect(jsonPath("$.invalidFields[0].message").isNotEmpty());
+  }
+
+  @Test
+  void reportsBodyFieldsByNameWhenOtherParametersAreValidatedToo() throws Exception {
+    mockMvc
+        .perform(
+            withApiKey(put("/api/v1/samples/abc"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \" \"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.invalidFields.length()").value(1))
+        .andExpect(jsonPath("$.invalidFields[0].field").value("name"));
+  }
+
+  @Test
+  void reportsValueThatBreaksDomainRule() throws Exception {
+    mockMvc
+        .perform(withApiKey(get("/api/v1/samples/regla")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.invalidFields[0].field").value("postalCode"))
+        .andExpect(jsonPath("$.invalidFields[0].message").value("Debe tener 5 dígitos."));
   }
 
   @Test
@@ -141,6 +169,18 @@ class ApiExceptionHandlerTest {
     @GetMapping("/falla")
     String fail() {
       throw new IllegalStateException("secreto interno");
+    }
+
+    @GetMapping("/regla")
+    String breakDomainRule() {
+      throw new InvalidValueException("postalCode", "Debe tener 5 dígitos.");
+    }
+
+    @PutMapping("/{id}")
+    String replace(
+        @PathVariable @Pattern(regexp = "[a-z]+") String id,
+        @Valid @RequestBody SampleRequest request) {
+      return id + request.name();
     }
   }
 

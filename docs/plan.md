@@ -2,7 +2,7 @@
 
 Este documento cierra la planeación del examen técnico backend: qué solución recomiendo a largo plazo, cómo se cubre cada requisito y en qué orden se construye. Las decisiones salieron de tres rondas de preguntas y viven en los [ADRs](adr/) y en el [glosario](../GLOSSARY.md); aquí solo se resumen y se enlazan.
 
-**Estado al 4 de diciembre de 2026:** Fase 1 cerrada, salvo sus capturas y la protección de `main`. Fase 2 en revisión: el contrato vive en `openapi.yaml`, Swagger UI lo publica y las interfaces generadas compilan. De la Fase 0 siguen pendientes las cuentas de GCP y Atlas.
+**Estado al 4 de diciembre de 2026:** Fases 1 y 2 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 3 en revisión: el CRUD de clientes y direcciones funciona desde Swagger UI con `ETag` e `If-Match`, y sus pruebas validan las respuestas contra el contrato. De la Fase 0 siguen pendientes la cuenta de Atlas y, en la de AWS, revisar los créditos y crear las alertas de Budgets.
 
 ## 1. La solución recomendada a largo plazo
 
@@ -166,6 +166,8 @@ Convenciones ([ADR-0008](adr/0008-api-first-con-openapi.md)): OpenAPI 3.0.3, la 
 | `GET /api/v1/items/search` | Búsqueda de artículos por `displayName`, cada uno con su `orderRef` |
 | `POST /api/v1/sync` | Sincroniza a demanda |
 
+Los cambios a un cliente y a sus direcciones usan concurrencia optimista sobre la versión que expone el `ETag`. Con `If-Match`, un cambio sobre una versión vieja responde 412. Sin él, si otro cambio simultáneo se guardó primero, el servicio relee y reintenta hasta 3 veces, y después responde 503 con `Retry-After`.
+
 Campos:
 
 - **Cliente:** `userId` (obligatorio e inmutable), `firstName`, `paternalLastName`, `maternalLastName` (opcional), `email` (único sin distinguir mayúsculas), `addresses` y `orders`.
@@ -237,7 +239,7 @@ Casos de aceptación con los datos reales del sistema de pedidos. Son las prueba
 
 - `domain` y `application` no dependen de Spring, de `adapter` ni de `config`.
 - Un módulo solo usa de otro sus puertos de entrada y sus eventos, además de `shared`.
-- Los adaptadores no se usan entre sí, y los adaptadores web solo llaman puertos de entrada.
+- Los adaptadores no se usan entre sí, salvo la base web de `shared` (Problem Details y códigos de error), y los adaptadores web solo llaman puertos de entrada.
 - Solo los adaptadores web usan las interfaces y los DTOs generados del contrato.
 - No hay ciclos entre módulos.
 
@@ -387,7 +389,7 @@ Las estimaciones son orientativas, en días de trabajo enfocado: unos 9.5 en tot
 
 - Puerto `OrderSystem` con sus dos adaptadores: mockapi y la copia JSON.
 - Capa anticorrupción con las reglas de datos sucios, Resilience4j, ShedLock y disparadores.
-- Evento `OrdersSynchronized`, recálculo de `orders` y endpoints de pedidos.
+- Evento `OrdersSynchronized`, recálculo de `orders` (también al crear un cliente, que hasta esta fase nace sin pedidos) y endpoints de pedidos.
 - **Listo cuando**, tras sincronizar, el cliente `75c97531-abf5-4524-8107-90aa48d08efc` muestra sus 3 pedidos, y los pedidos 30100916760987 y 632005897 muestran sus artículos sin detalle.
 
 ### Fase 5. Búsqueda flexible (2 días)

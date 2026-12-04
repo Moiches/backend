@@ -4,11 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -17,21 +13,11 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 /**
- * Arranca la aplicación completa contra MongoDB Atlas Local y revisa el esqueleto de punta a
- * punta: salud, seguridad, métricas y la publicación del contrato.
- *
- * <p>Spring Boot apaga las métricas y las trazas en las pruebas.
- * {@link AutoConfigureObservability} las vuelve a encender para que la aplicación arranque con la
- * misma configuración que en producción.
+ * Revisa el esqueleto de punta a punta con la aplicación completa: salud, seguridad, métricas y
+ * la publicación del contrato.
  */
-@SpringBootTest(
-    webEnvironment = WebEnvironment.RANDOM_PORT,
-    properties = "app.security.api-key=" + CustomerOrdersApplicationIT.API_KEY)
-@AutoConfigureObservability
-@Import(TestcontainersConfiguration.class)
+@RunningApplication
 class CustomerOrdersApplicationIT {
-
-  static final String API_KEY = "clave-de-integracion-123456";
 
   @Autowired
   private TestRestTemplate rest;
@@ -100,7 +86,7 @@ class CustomerOrdersApplicationIT {
 
   private ResponseEntity<String> getWithApiKey(String path) {
     HttpHeaders headers = new HttpHeaders();
-    headers.set("X-API-Key", API_KEY);
+    headers.set("X-API-Key", RunningApplication.API_KEY);
     return rest.exchange(path, HttpMethod.GET, new HttpEntity<>(headers), String.class);
   }
 }
