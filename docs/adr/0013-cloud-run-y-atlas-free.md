@@ -1,5 +1,7 @@
 # La demo en la nube corre en Cloud Run con Atlas Free
 
+**Estado:** reemplazado por el [ADR-0015](0015-ec2-con-docker-y-atlas-free.md), que mueve la demo a AWS. Se conserva como registro de la decisión anterior.
+
 La aplicación se despliega en Cloud Run con facturación por solicitud y mínimo 0 instancias, y la base es un cluster Atlas Free en la misma región de GCP. Las capas gratuitas cubren la demo con margen (Cloud Run regala 2 millones de solicitudes, 180,000 vCPU-segundos y 360,000 GB-segundos al mes; Atlas Free da 512 MB y MongoDB Search con hasta 3 índices), y la imagen es la misma que corre en local.
 
 ## Opciones consideradas

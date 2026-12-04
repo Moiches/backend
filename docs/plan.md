@@ -18,10 +18,10 @@ Lo que se construye para el examen es esa misma arquitectura. Entre el examen y 
 
 | Pieza | Examen | Producción |
 |---|---|---|
-| Origen de los pedidos | Sincronización programada desde mockapi, más una copia JSON para demos | Eventos del sistema de pedidos (Pub/Sub o Kafka) con un consumidor idempotente que respeta el orden por versión |
+| Origen de los pedidos | Sincronización programada desde mockapi, más una copia JSON para demos | Eventos del sistema de pedidos (Kafka o SQS) con un consumidor idempotente que respeta el orden por versión |
 | Autenticación | API key en `X-API-Key` | OAuth2 Resource Server con JWT del proveedor de identidad corporativo, detrás de un API gateway con rate limiting |
 | Base de datos | Atlas Free con acceso abierto por IP | Cluster dedicado con red privada, respaldos continuos y restauración a un punto en el tiempo |
-| Cómputo | Cloud Run con mínimo 0 instancias | Cloud Run con instancias mínimas, o GKE si la empresa ya opera Kubernetes |
+| Cómputo | Una EC2 t4g.small con Docker Compose | Amazon ECS en Fargate con varias tareas detrás de un balanceador, o EKS si la empresa ya opera Kubernetes |
 | Stack | Java 21 y Spring Boot 3.5 | Java 25 y Spring Boot 4 |
 | Observabilidad | Actuator, Prometheus y logs ECS | Además, trazas OTLP, SLOs y alertas por retraso de la sincronización |
 
@@ -46,7 +46,7 @@ Lo que se construye para el examen es esa misma arquitectura. Entre el examen y 
 | No se admite el patrón MVC | Arquitectura hexagonal verificada por ArchUnit | [ADR-0002](adr/0002-monolito-modular-hexagonal.md), [ADR-0003](adr/0003-no-mvc-es-patron-no-libreria.md) |
 | Buenas prácticas, patrones y arquitectura avanzada (puntos extra) | Puertos y adaptadores, capa anticorrupción, proyecciones, eventos entre módulos y patrones de resiliencia | §4 |
 | Checkstyle | Reglas de Google que rompen el build | §7 |
-| Despliegue en la nube (puntos extra) | Cloud Run con Atlas Free | §9, [ADR-0013](adr/0013-cloud-run-y-atlas-free.md) |
+| Despliegue en la nube (puntos extra) | EC2 en AWS con Docker y Atlas Free | §9, [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md) |
 
 ## 3. Decisiones registradas
 
@@ -62,8 +62,9 @@ Lo que se construye para el examen es esa misma arquitectura. Entre el examen y 
 - [ADR-0010](adr/0010-normalizacion-del-texto-en-el-dominio.md): el texto buscable se normaliza en el dominio, no con analizadores del índice.
 - [ADR-0011](adr/0011-tolerancia-a-errores-solo-en-texto-libre.md): la tolerancia a errores de ortografía solo aplica al texto libre.
 - [ADR-0012](adr/0012-api-key-en-todo-el-api.md): todo el API exige API key, lecturas incluidas.
-- [ADR-0013](adr/0013-cloud-run-y-atlas-free.md): la demo en la nube corre en Cloud Run con Atlas Free.
+- [ADR-0013](adr/0013-cloud-run-y-atlas-free.md): la demo en la nube corría en Cloud Run con Atlas Free; lo reemplaza el ADR-0015.
 - [ADR-0014](adr/0014-busqueda-con-proyeccion-propia.md): Búsqueda guarda su propia copia de pedidos y artículos.
+- [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md): la demo en la nube corre en AWS, en una EC2 con Docker y Atlas Free.
 
 Convenciones sin ADR: el código va en inglés y la documentación y el Javadoc en español; el build es Maven con Checkstyle y JaCoCo.
 
@@ -74,17 +75,15 @@ Convenciones sin ADR: el código va en inglés y la documentación y el Javadoc 
 ```mermaid
 flowchart LR
     usuario(["Equipo de ventas y otros sistemas"])
-    scheduler(["Cloud Scheduler"])
     oms[("Sistema de pedidos (mockapi)")]
     db[("MongoDB Atlas")]
-    subgraph app ["Servicio de gestión de pedidos (Cloud Run)"]
+    subgraph app ["Servicio de gestión de pedidos (EC2 en AWS)"]
         clientes["Clientes"]
         pedidos["Pedidos"]
         busqueda["Búsqueda"]
     end
     usuario -->|"HTTPS con X-API-Key"| app
-    scheduler -->|"POST /api/v1/sync cada 5 min"| app
-    pedidos -->|"lee por páginas"| oms
+    pedidos -->|"lee por páginas cada 5 min"| oms
     app -->|"driver y $search"| db
 ```
 
@@ -102,7 +101,7 @@ Paquete base sugerido: `mx.com.liverpool.customerorders`. Cada módulo tiene `do
 Reglas entre módulos:
 
 - Un módulo solo usa de otro sus puertos de entrada y sus eventos; nunca su dominio, sus adaptadores ni sus colecciones.
-- Al terminar cada sincronización, Pedidos publica `OrdersSynchronized`: Clientes recalcula `orders` y Búsqueda reconstruye su proyección. Los oyentes corren en el mismo hilo, así que en Cloud Run todo ocurre dentro de la solicitud que disparó la sincronización. Si un oyente falla, el error se registra y no deshace lo demás.
+- Al terminar cada sincronización, Pedidos publica `OrdersSynchronized`: Clientes recalcula `orders` y Búsqueda reconstruye su proyección. Los oyentes corren en el mismo hilo, así que cuando la sincronización termina, `orders` y la proyección ya están al día. Si un oyente falla, el error se registra y no deshace lo demás.
 
 ### Datos
 
@@ -137,7 +136,7 @@ sequenceDiagram
     B->>M: reconstruir search_orders y search_items
 ```
 
-- **Disparadores:** en local, al arrancar, cada 5 minutos y con `POST /api/v1/sync`; en la nube, solo Cloud Scheduler ([ADR-0013](adr/0013-cloud-run-y-atlas-free.md)).
+- **Disparadores:** al arrancar, cada 5 minutos y con `POST /api/v1/sync`, igual en local que en la nube ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)).
 - **Descarga:** por páginas, con RestClient. Timeouts de 2 s para conectar y 5 s para leer, 3 reintentos con backoff y circuit breaker de Resilience4j. ShedLock evita que dos corridas se encimen.
 - **Escritura:** upsert de lo que llegó y borrado de lo que ya no existe, solo si la descarga terminó completa. Si falla, queda la última copia buena.
 - **Datos sucios**, en la capa anticorrupción:
@@ -313,21 +312,24 @@ Si Docker Desktop no instala o falla, el plan B es Docker Engine dentro de Ubunt
 
 ### Nube
 
-Según [ADR-0013](adr/0013-cloud-run-y-atlas-free.md):
+Según [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md):
 
 - **Atlas Free:**
-  - un cluster en la misma región de GCP que Cloud Run;
+  - un cluster en us-east-1, la misma región que la instancia;
   - un usuario para la app, con lectura y escritura solo en su base;
   - otro de solo lectura para quien evalúa, que se borra al terminar la evaluación;
-  - lista de acceso 0.0.0.0/0, como deuda aceptada.
+  - lista de acceso 0.0.0.0/0, como deuda aceptada, para que quien evalúa se conecte desde cualquier IP.
 - **Lo primero que se prueba:** que el autocompletado responda en Atlas Free. Si no, el respaldo es Atlas Flex, de 8 a 30 USD al mes.
-- **GCP**, que pide una cuenta de facturación aunque todo quepa en la capa gratuita:
-  - Artifact Registry con política de limpieza;
-  - Secret Manager con `MONGODB_URI` y la API key;
-  - una cuenta de servicio que solo lee esos secretos;
-  - Cloud Run con el perfil `cloud`, 1 GiB, mínimo 0 instancias y facturación por solicitud;
-  - Cloud Scheduler, que llama `POST /api/v1/sync` cada 5 minutos con la API key;
-  - Workload Identity Federation, para que GitHub Actions despliegue sin llaves JSON.
+- **AWS**, en us-east-1 y dentro de la capa gratuita:
+  - antes que nada, dos alertas de AWS Budgets que crea quien administra la cuenta: una de gasto cero, que cuenta los créditos, y otra de 20 USD al mes sin contarlos;
+  - ECR Public para la imagen, que guarda hasta 50 GB sin costo;
+  - Parameter Store con `MONGODB_URI` y la API key como SecureString;
+  - una EC2 t4g.small en el modo estándar de CPU, con Amazon Linux 2023, Docker Compose, un disco gp3 de 8 GB, una Elastic IP y un grupo de seguridad que solo abre los puertos 80 y 443;
+  - la app con el perfil `cloud` y un límite de memoria, para que la JVM deje espacio a Caddy y al sistema en los 2 GB;
+  - Caddy, con un certificado de Let's Encrypt para un nombre que apunte a la Elastic IP: un dominio propio o uno de sslip.io;
+  - los logs en la instancia, con la rotación de Docker;
+  - un rol para la instancia que solo lee esos parámetros y permite entrar con Session Manager, sin SSH; la imagen pública se descarga sin credenciales;
+  - un proveedor OIDC y un rol de IAM, para que GitHub Actions publique la imagen para ARM en ECR Public y despliegue con Run Command, sin llaves guardadas.
 
 ## 10. Entregables
 
@@ -356,7 +358,7 @@ Las estimaciones son orientativas, en días de trabajo enfocado: unos 9.5 en tot
 
 - Instalar WSL2, JDK 21 y Docker (§9).
 - `git init`, repo público en GitHub y primer commit con el glosario, los ADRs y este plan.
-- Abrir desde ya las cuentas de GCP y Atlas: la verificación de facturación puede tardar.
+- Abrir desde ya la cuenta de Atlas. En la de AWS, revisar el saldo de créditos, su vencimiento y el plan de la cuenta (§12), y crear las dos alertas de AWS Budgets (§9).
 - **Listo cuando** `docker run --rm hello-world` funciona y el repo existe en GitHub.
 
 ### Fase 1. Esqueleto con calidad desde el inicio (1 día)
@@ -396,8 +398,8 @@ Las estimaciones son orientativas, en días de trabajo enfocado: unos 9.5 en tot
 ### Fase 6. Nube (1 día)
 
 - Atlas Free y prueba de autocompletado.
-- GCP completo y despliegue desde GitHub Actions.
-- **Listo cuando** un merge a `main` despliega solo, Cloud Scheduler sincroniza y la URL pública responde con la API key.
+- AWS completo (§9) y despliegue desde GitHub Actions.
+- **Listo cuando** un merge a `main` despliega solo, la instancia sincroniza cada 5 minutos y la URL pública responde por HTTPS con la API key.
 
 ### Fase 7. Entregables (1 día)
 
@@ -410,7 +412,7 @@ Lo que el examen exige no se recorta: las actividades 1 a 4, Checkstyle, Javadoc
 
 1. CodeQL, Dependabot y la protección de `main`.
 2. Prometheus y las trazas OTLP; `health` se queda.
-3. Workload Identity Federation: se despliega con `gcloud run deploy` desde una máquina local.
+3. El despliegue desde GitHub Actions con OIDC: la imagen se construye y se levanta a mano en la instancia, entrando con Session Manager.
 4. ETag e `If-Match`, y ShedLock, que con una sola instancia no hace falta.
 5. El circuit breaker; los timeouts y los reintentos se quedan.
 
@@ -425,7 +427,10 @@ Lo que el examen exige no se recorta: las actividades 1 a 4, Checkstyle, Javadoc
 | El autocompletado no responde en Atlas Free | Se prueba primero en la fase 6; el respaldo es Atlas Flex |
 | Boot 3.5 ya no recibe parches gratuitos | Dependabot, y la migración a Boot 4 encabeza el camino a producción (§13) |
 | El índice de búsqueda tarda segundos en ponerse al día | Las pruebas esperan a que esté consultable; está documentado en ADR-0007 y ADR-0014 |
-| Arranques en frío de la JVM en Cloud Run | 1 GiB de memoria; si estorban en la evaluación, una instancia mínima solo durante esos días |
+| Los créditos de AWS se acaban o caducan, o el plan gratuito suspende la cuenta durante la evaluación | Pasar la cuenta al plan de pago antes de entregar, que sigue usando los créditos, y la alerta de gasto cero de AWS Budgets |
+| Algo fuera de la capa gratuita gasta los créditos, como un balanceador o un NAT Gateway olvidados | La alerta de 20 USD al mes, y borrar todo al terminar la evaluación, incluida la Elastic IP |
+| Let's Encrypt no emite el certificado para el nombre de sslip.io | Un dominio propio que apunte a la Elastic IP |
+| La instancia se queda sin memoria: la JVM, Caddy y el sistema comparten 2 GB | Límite de memoria al contenedor de la app y reinicio automático de Docker |
 | Quien evalúa no encuentra la API key | README, mensaje de entrega y el botón *Authorize* de Swagger UI |
 
 ## 13. Después del examen: camino a producción
@@ -433,7 +438,7 @@ Lo que el examen exige no se recorta: las actividades 1 a 4, Checkstyle, Javadoc
 1. Migrar a Java 25 y Spring Boot 4 ([ADR-0006](adr/0006-java-21-y-spring-boot-3-5.md)), junto con Testcontainers 2.x.
 2. Alimentar la copia con eventos del sistema de pedidos en lugar de la sincronización programada ([ADR-0001](adr/0001-pedidos-desde-copia-local.md)).
 3. OAuth2 Resource Server y API gateway ([ADR-0012](adr/0012-api-key-en-todo-el-api.md)).
-4. Cluster de Atlas dedicado con red privada, para cerrar la lista de acceso abierta ([ADR-0013](adr/0013-cloud-run-y-atlas-free.md)).
+4. Cluster de Atlas dedicado con red privada (PrivateLink), para cerrar la lista de acceso abierta ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)).
 5. Sinónimos y ajuste de relevancia guiados por las búsquedas sin resultados.
 6. PIT, pruebas de carga con objetivos de latencia para el type ahead, y SLOs con alertas.
 7. Bitácora de cambios a datos personales y políticas de retención (LFPDPPP).
@@ -462,5 +467,7 @@ Lo que la investigación de los últimos 30 días y la verificación aportaron a
 - MongoDB Search es GA en MongoDB Community desde junio de 2026, así que la búsqueda no amarra a Atlas.
 - Spring Data MongoDB no tiene un builder tipado para `$search`; el adaptador arma el stage.
 - Atlas Free admite MongoDB Search con hasta 3 índices y definiciones de hasta 3 KB.
-- Con facturación por solicitud, Cloud Run solo asigna CPU durante las solicitudes; de ahí Cloud Scheduler.
+- AWS App Runner dejó de aceptar clientes nuevos el 30 de abril de 2026. Su reemplazo, ECS Express Mode, no escala a cero, así que para la demo sale más barata una EC2 ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)).
+- Hasta el 31 de diciembre de 2026, AWS regala a todas las cuentas 750 horas al mes de t4g.small; desde el 1 de enero de 2027 se cobra a precio normal. Las cuentas abiertas desde el 15 de julio de 2025 reciben créditos que, según los términos del programa, caducan a los 12 meses, y su plan gratuito termina a los 6 meses o al agotarlos.
+- Casi toda la demo usa servicios que AWS no cobra nunca: IAM, Run Command, Session Manager, Parameter Store, ECR Public y Budgets. Solo la IPv4 pública y el disco gastan créditos desde el primer día ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)).
 - Docker Desktop solo soporta versiones de Windows dentro del ciclo de servicio de Microsoft.
