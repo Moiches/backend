@@ -11,8 +11,9 @@ target/
 .classpath
 .project
 .settings/
-bin/
-out/
+# Anclados a la raíz: sin la barra inicial también ignorarían los paquetes adapter.out y port.out.
+/bin/
+/out/
 
 # Sistema operativo
 .DS_Store
