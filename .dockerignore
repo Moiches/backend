@@ -1,0 +1,10 @@
+# Solo el código, el pom y el wrapper entran a la imagen.
+.git
+.github
+.claude
+.idea
+.vscode
+*.iml
+docs
+target
+.env

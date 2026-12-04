@@ -1,0 +1,24 @@
+# Arranque local: la aplicación y MongoDB Atlas Local, que incluye MongoDB Search.
+#   docker compose up --build
+# La app queda en http://localhost:8080. Los puertos solo escuchan en esta máquina.
+name: customer-orders
+
+services:
+  mongodb:
+    # Misma versión mayor que Atlas Free.
+    image: mongodb/mongodb-atlas-local:8.0
+    ports:
+      - "127.0.0.1:27017:27017"
+
+  app:
+    build: .
+    image: customer-orders:local
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/customer_orders?directConnection=true
+      # Clave de demo para uso local; se cambia en .env (ver .env.example).
+      API_KEY: ${API_KEY:-demo-api-key-local-only}
+    ports:
+      - "127.0.0.1:8080:8080"
