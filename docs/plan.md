@@ -2,7 +2,7 @@
 
 Este documento cierra la planeación del examen técnico backend: qué solución recomiendo a largo plazo, cómo se cubre cada requisito y en qué orden se construye. Las decisiones salieron de tres rondas de preguntas y viven en los [ADRs](adr/) y en el [glosario](../GLOSSARY.md); aquí solo se resumen y se enlazan.
 
-**Estado al 4 de diciembre de 2026:** Fase 1 casi cerrada. El esqueleto pasa `./mvnw verify` y responde `UP` con `docker compose up`; faltan CI en verde en GitHub y la protección de `main`. De la Fase 0 siguen pendientes las cuentas de GCP y Atlas.
+**Estado al 4 de diciembre de 2026:** Fase 1 cerrada, salvo sus capturas y la protección de `main`. Fase 2 en revisión: el contrato vive en `openapi.yaml`, Swagger UI lo publica y las interfaces generadas compilan. De la Fase 0 siguen pendientes las cuentas de GCP y Atlas.
 
 ## 1. La solución recomendada a largo plazo
 
@@ -171,10 +171,10 @@ Campos:
 
 - **Cliente:** `userId` (obligatorio e inmutable), `firstName`, `paternalLastName`, `maternalLastName` (opcional), `email` (único sin distinguir mayúsculas), `addresses` y `orders`.
 - **Dirección de envío:** `addressId`, `street`, `exteriorNumber`, `interiorNumber` (opcional), `neighborhood` (colonia), `postalCode` (5 dígitos), `municipality` (alcaldía o municipio), `city`, `state`, `references` (opcional) e `isDefault`. Un cliente tiene hasta 10. La primera queda como predeterminada, y si se borra la predeterminada, la más antigua de las restantes toma su lugar.
-- **Pedido:** `orderRef`, `userId`, `salesChannel` (`online` o `physical`), `orderStatus` (la fecha estimada de entrega), `storeName` e `items`. Cada artículo trae `itemId`, `quantity`, `displayName`, `deliveryStatus` y `detailAvailable`.
+- **Pedido:** `orderRef`, `userId`, `salesChannel` (`online` o `physical`), `orderStatus` (la fecha estimada de entrega), `storeName` e `items`. Cada artículo trae `itemId`, `skuId`, `quantity`, `displayName`, `deliveryStatus` y `detailAvailable`.
 - **Búsqueda:** texto de 2 a 100 caracteres; 10 resultados por defecto y 50 como máximo.
 
-Los nombres de campos que no vienen del examen se confirman al escribir `openapi.yaml` en la fase 2.
+El contrato completo vive en [`openapi.yaml`](../src/main/resources/static/openapi.yaml): los campos que no vienen del examen, los códigos de error y ejemplos con los datos reales del sistema de pedidos.
 
 ## 6. Búsqueda flexible
 
@@ -239,6 +239,7 @@ Casos de aceptación con los datos reales del sistema de pedidos. Son las prueba
 - `domain` y `application` no dependen de Spring, de `adapter` ni de `config`.
 - Un módulo solo usa de otro sus puertos de entrada y sus eventos, además de `shared`.
 - Los adaptadores no se usan entre sí, y los adaptadores web solo llaman puertos de entrada.
+- Solo los adaptadores web usan las interfaces y los DTOs generados del contrato.
 - No hay ciclos entre módulos.
 
 ### Git y CI
