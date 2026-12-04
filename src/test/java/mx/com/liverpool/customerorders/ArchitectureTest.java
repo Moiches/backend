@@ -79,6 +79,16 @@ class ArchitectureTest {
           .allowEmptyShould(true);
 
   @ArchTest
+  static final ArchRule onlyWebAdaptersUseTheContract =
+      noClasses()
+          .that()
+          .resideOutsideOfPackages(BASE_PACKAGE + ".contract..", "..adapter.in.web..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage(BASE_PACKAGE + ".contract..")
+          .because("las interfaces y los DTOs generados de openapi.yaml son del adaptador web");
+
+  @ArchTest
   static final ArchRule modulesAreFreeOfCycles =
       slices()
           .matching(BASE_PACKAGE + ".(*)..")

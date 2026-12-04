@@ -18,7 +18,7 @@ import org.springframework.http.ResponseEntity;
 
 /**
  * Arranca la aplicación completa contra MongoDB Atlas Local y revisa el esqueleto de punta a
- * punta: salud, seguridad y métricas.
+ * punta: salud, seguridad, métricas y la publicación del contrato.
  *
  * <p>Spring Boot apaga las métricas y las trazas en las pruebas.
  * {@link AutoConfigureObservability} las vuelve a encender para que la aplicación arranque con la
@@ -71,6 +71,31 @@ class CustomerOrdersApplicationIT {
     assertThat(anonymous.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     assertThat(authenticated.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(authenticated.getBody()).contains("jvm_memory_used_bytes");
+  }
+
+  @Test
+  void publishesTheContractWithoutApiKey() {
+    ResponseEntity<String> response = rest.getForEntity("/openapi.yaml", String.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody()).startsWith("openapi: 3.0.3");
+  }
+
+  @Test
+  void swaggerUiShowsTheHandWrittenContract() {
+    ResponseEntity<String> page = rest.getForEntity("/swagger-ui.html", String.class);
+    ResponseEntity<String> config = rest.getForEntity("/v3/api-docs/swagger-config", String.class);
+
+    assertThat(page.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(page.getBody()).contains("<title>Swagger UI</title>");
+    assertThat(config.getBody()).contains("\"url\":\"/openapi.yaml\"");
+  }
+
+  @Test
+  void doesNotPublishContractDeducedFromCode() {
+    ResponseEntity<String> response = rest.getForEntity("/v3/api-docs", String.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
   }
 
   private ResponseEntity<String> getWithApiKey(String path) {
