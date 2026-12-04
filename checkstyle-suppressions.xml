@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+    "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+    "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+<suppressions>
+  <!-- Failsafe reconoce las pruebas de integración por el sufijo IT; solo se permite ahí. -->
+  <suppress checks="AbbreviationAsWordInName"
+      files="[\\/]src[\\/]test[\\/]java[\\/].+IT\.java$"
+      message="'\w+IT'"/>
+</suppressions>

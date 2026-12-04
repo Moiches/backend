@@ -1,0 +1,47 @@
+# Configuración base. Los valores sensibles y los que cambian por entorno llegan por
+# variables de entorno: MONGODB_URI, API_KEY y PORT.
+spring:
+  application:
+    name: customer-orders
+  autoconfigure:
+    # La autenticación es por API key; el usuario en memoria de Spring Boot sobra.
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  threads:
+    virtual:
+      enabled: true
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/customer_orders?directConnection=true}
+  web:
+    # Los mensajes de validación salen en español, sin importar el Accept-Language.
+    locale: es_MX
+    locale-resolver: fixed
+
+server:
+  port: ${PORT:8080}
+
+app:
+  security:
+    # Sin API_KEY la aplicación no arranca (ADR-0012).
+    api-key: ${API_KEY:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      # Sin API key solo se ve el estado general; con ella, el detalle de cada componente.
+      show-details: when-authorized
+      group:
+        readiness:
+          include: readinessState, mongo
+
+logging:
+  structured:
+    format:
+      # Logs JSON en formato ECS, con el traceId de cada solicitud.
+      console: ecs

@@ -1,0 +1,39 @@
+# Actualizaciones de dependencias una vez por semana, con mensajes de Conventional Commits.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    ignore:
+      # Spring Boot se queda en 3.5 hasta la migración a Boot 4 (ADR-0006).
+      - dependency-name: org.springframework.boot:spring-boot-starter-parent
+        update-types: [version-update:semver-major]
+    groups:
+      maven-plugins:
+        patterns:
+          - org.apache.maven.plugins:*
+          - org.jacoco:*
+          - com.puppycrawl.tools:*
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    ignore:
+      # Java se queda en 21 (LTS) hasta la migración a Java 25 (ADR-0006).
+      - dependency-name: eclipse-temurin
+        update-types: [version-update:semver-major]
