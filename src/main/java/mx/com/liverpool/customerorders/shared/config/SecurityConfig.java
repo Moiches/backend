@@ -12,18 +12,26 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 
 /**
  * Cadena de filtros de seguridad del servicio (ADR-0012).
  *
  * <p>Todo {@code /api/**} y los endpoints de Actuator, salvo {@code health}, exigen la API key.
- * Lo demás queda abierto, como Swagger UI y el contrato. El servicio no guarda sesiones: cada
- * solicitud se autentica sola, así que la protección CSRF no aplica.
+ * Lo demás queda abierto, como Swagger UI y el contrato.
+ *
+ * <p>La protección CSRF queda activa por defecto. Solo se exceptúan {@code /api/**} y Actuator,
+ * que se autentican con la API key en un encabezado: el navegador no la envía por su cuenta, así
+ * que otro sitio no puede falsificar esas solicitudes. El token CSRF vive en una cookie para que
+ * el servicio siga sin sesiones.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
 @EnableConfigurationProperties(ApiKeyProperties.class)
 public class SecurityConfig {
+
+  private static final String API_PATTERN = "/api/**";
+  private static final String ACTUATOR_PATTERN = "/actuator/**";
 
   /**
    * Arma la cadena de filtros con la autenticación por API key.
@@ -41,7 +49,10 @@ public class SecurityConfig {
     ProblemDetailsSecurityHandler problemHandler = new ProblemDetailsSecurityHandler(objectMapper);
     ApiKeyAuthenticationFilter apiKeyFilter =
         new ApiKeyAuthenticationFilter(properties.apiKey(), problemHandler);
-    return http.csrf(AbstractHttpConfigurer::disable)
+    return http.csrf(
+            csrf ->
+                csrf.csrfTokenRepository(new CookieCsrfTokenRepository())
+                    .ignoringRequestMatchers(API_PATTERN, ACTUATOR_PATTERN))
         .formLogin(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
         .logout(AbstractHttpConfigurer::disable)
@@ -52,11 +63,11 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             requests ->
                 requests
-                    .requestMatchers("/api/**")
+                    .requestMatchers(API_PATTERN)
                     .authenticated()
                     .requestMatchers("/actuator/health", "/actuator/health/**")
                     .permitAll()
-                    .requestMatchers("/actuator/**")
+                    .requestMatchers(ACTUATOR_PATTERN)
                     .authenticated()
                     .anyRequest()
                     .permitAll())

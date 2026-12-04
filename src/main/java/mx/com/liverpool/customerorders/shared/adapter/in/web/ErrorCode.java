@@ -16,8 +16,8 @@ public enum ErrorCode {
   /** El encabezado {@code X-API-Key} trae una clave distinta de la esperada. */
   API_KEY_INVALID("La API key del encabezado X-API-Key no es válida."),
 
-  /** La solicitud está autenticada, pero no tiene permiso para el recurso. */
-  ACCESS_DENIED("La API key no da acceso a este recurso."),
+  /** La solicitud no tiene permiso, como una escritura fuera de la API sin token CSRF. */
+  ACCESS_DENIED("No tienes permiso para hacer esta solicitud."),
 
   /** Algún dato de entrada no cumple sus reglas; el detalle va en {@code invalidFields}. */
   VALIDATION_FAILED("Uno o más datos no son válidos; revisa invalidFields."),
