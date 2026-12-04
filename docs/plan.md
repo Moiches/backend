@@ -2,7 +2,7 @@
 
 Este documento cierra la planeación del examen técnico backend: qué solución recomiendo a largo plazo, cómo se cubre cada requisito y en qué orden se construye. Las decisiones salieron de tres rondas de preguntas y viven en los [ADRs](adr/) y en el [glosario](../GLOSSARY.md); aquí solo se resumen y se enlazan.
 
-**Estado al 4 de diciembre de 2026:** planeación cerrada, todavía sin código.
+**Estado al 4 de diciembre de 2026:** Fase 1 casi cerrada. El esqueleto pasa `./mvnw verify` y responde `UP` con `docker compose up`; faltan CI en verde en GitHub y la protección de `main`. De la Fase 0 siguen pendientes las cuentas de GCP y Atlas.
 
 ## 1. La solución recomendada a largo plazo
 
