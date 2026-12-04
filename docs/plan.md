@@ -2,7 +2,7 @@
 
 Este documento cierra la planeación del examen técnico backend: qué solución recomiendo a largo plazo, cómo se cubre cada requisito y en qué orden se construye. Las decisiones salieron de tres rondas de preguntas y viven en los [ADRs](adr/) y en el [glosario](../GLOSSARY.md); aquí solo se resumen y se enlazan.
 
-**Estado al 4 de diciembre de 2026:** Fases 1 y 2 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 3 en revisión: el CRUD de clientes y direcciones funciona desde Swagger UI con `ETag` e `If-Match`, y sus pruebas validan las respuestas contra el contrato. De la Fase 0 siguen pendientes las cuentas de GCP y Atlas.
+**Estado al 4 de diciembre de 2026:** Fases 1 y 2 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 3 en revisión: el CRUD de clientes y direcciones funciona desde Swagger UI con `ETag` e `If-Match`, y sus pruebas validan las respuestas contra el contrato. De la Fase 0 siguen pendientes la cuenta de Atlas y, en la de AWS, revisar los créditos y crear las alertas de Budgets.
 
 ## 1. La solución recomendada a largo plazo
 
