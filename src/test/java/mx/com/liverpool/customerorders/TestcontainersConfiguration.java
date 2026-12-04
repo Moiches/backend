@@ -13,7 +13,7 @@ import org.testcontainers.utility.DockerImageName;
  * no conecta esta imagen por sí solo, así que la cadena de conexión se registra a mano.
  */
 @TestConfiguration(proxyBeanMethods = false)
-class TestcontainersConfiguration {
+public class TestcontainersConfiguration {
 
   static final DockerImageName ATLAS_LOCAL_IMAGE =
       DockerImageName.parse("mongodb/mongodb-atlas-local:8.0");

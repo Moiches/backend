@@ -25,6 +25,8 @@
     <springdoc.version>2.10.1</springdoc.version>
     <openapi-generator.version>7.28.0</openapi-generator.version>
     <archunit.version>1.5.1</archunit.version>
+    <!-- La línea 2.x es la de Spring 6; la 3.x ya es para Spring 7 -->
+    <swagger-request-validator.version>2.46.1</swagger-request-validator.version>
     <checkstyle.version>14.5.0</checkstyle.version>
     <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
@@ -98,6 +100,13 @@
       <groupId>com.tngtech.archunit</groupId>
       <artifactId>archunit-junit5</artifactId>
       <version>${archunit.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- Revisa en @WebMvcTest que peticiones y respuestas cumplan openapi.yaml -->
+    <dependency>
+      <groupId>com.atlassian.oai</groupId>
+      <artifactId>swagger-request-validator-mockmvc</artifactId>
+      <version>${swagger-request-validator.version}</version>
       <scope>test</scope>
     </dependency>
   </dependencies>

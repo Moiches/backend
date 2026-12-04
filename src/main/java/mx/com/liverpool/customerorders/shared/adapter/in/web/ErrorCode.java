@@ -28,6 +28,12 @@ public enum ErrorCode {
   /** No existe un recurso en la ruta solicitada. */
   RESOURCE_NOT_FOUND("No existe el recurso solicitado."),
 
+  /** No existe un cliente con el {@code userId} de la ruta. */
+  CUSTOMER_NOT_FOUND("No existe un cliente con ese userId."),
+
+  /** El cliente no tiene una dirección de envío con el {@code addressId} de la ruta. */
+  ADDRESS_NOT_FOUND("El cliente no tiene una dirección de envío con ese addressId."),
+
   /** El recurso existe, pero no admite el método HTTP usado. */
   METHOD_NOT_ALLOWED("El recurso no admite este método HTTP."),
 
@@ -36,6 +42,20 @@ public enum ErrorCode {
 
   /** El recurso no acepta el {@code Content-Type} de la solicitud. */
   UNSUPPORTED_MEDIA_TYPE("El recurso no acepta el Content-Type de la solicitud."),
+
+  /** Ya existe un cliente con ese {@code userId}. */
+  CUSTOMER_ALREADY_EXISTS("Ya existe un cliente con ese userId."),
+
+  /** Otro cliente ya tiene ese correo, sin distinguir mayúsculas. */
+  EMAIL_ALREADY_REGISTERED("Ya hay un cliente registrado con ese correo."),
+
+  /** El cliente ya tiene el máximo de direcciones de envío. */
+  ADDRESS_LIMIT_REACHED(
+      "El cliente ya tiene 10 direcciones de envío; borra una antes de agregar otra."),
+
+  /** El recurso cambió desde que se leyó: el {@code If-Match} ya no coincide. */
+  PRECONDITION_FAILED(
+      "El recurso cambió desde que lo consultaste; vuelve a leerlo y repite el cambio."),
 
   /** El servicio no pudo atender la solicitud por ahora. */
   SERVICE_UNAVAILABLE("El servicio no pudo atender la solicitud; intenta más tarde."),

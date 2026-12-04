@@ -64,7 +64,12 @@ class ArchitectureTest {
           .matching(BASE_PACKAGE + ".(*).adapter.(*).(*)..")
           .should()
           .notDependOnEachOther()
-          .because("cada adaptador traduce entre el núcleo y una sola tecnología");
+          .ignoreDependency(
+              resideInAPackage("..adapter.in.web.."),
+              resideInAPackage(BASE_PACKAGE + ".shared.adapter.in.web.."))
+          .because(
+              "cada adaptador traduce entre el núcleo y una sola tecnología; los adaptadores web"
+                  + " comparten la base web de shared, como Problem Details");
 
   @ArchTest
   static final ArchRule webAdaptersOnlyCallInputPorts =
