@@ -20,6 +20,16 @@ spring:
 server:
   port: ${PORT:8080}
 
+springdoc:
+  # Swagger UI publica el contrato escrito a mano (ADR-0008). Sin /v3/api-docs, springdoc no
+  # expone otro contrato deducido del código. No se usa api-docs.enabled=false porque también
+  # apagaría Swagger UI.
+  enable-default-api-docs: false
+  swagger-ui:
+    url: /openapi.yaml
+    # Conserva la API key capturada en Authorize al recargar la página.
+    persist-authorization: true
+
 app:
   security:
     # Sin API_KEY la aplicación no arranca (ADR-0012).

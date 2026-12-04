@@ -22,6 +22,8 @@
     <java.version>21</java.version>
 
     <!-- Versiones que Spring Boot no administra -->
+    <springdoc.version>2.10.1</springdoc.version>
+    <openapi-generator.version>7.28.0</openapi-generator.version>
     <archunit.version>1.5.1</archunit.version>
     <checkstyle.version>14.5.0</checkstyle.version>
     <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
@@ -47,6 +49,12 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <!-- Swagger UI publica el contrato escrito a mano, no uno generado del código (ADR-0008) -->
+    <dependency>
+      <groupId>org.springdoc</groupId>
+      <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+      <version>${springdoc.version}</version>
     </dependency>
 
     <!-- Adaptadores de salida -->
@@ -99,6 +107,51 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+
+      <!-- Interfaces y DTOs del adaptador REST, generados del contrato (ADR-0008) -->
+      <plugin>
+        <groupId>org.openapitools</groupId>
+        <artifactId>openapi-generator-maven-plugin</artifactId>
+        <version>${openapi-generator.version}</version>
+        <executions>
+          <execution>
+            <id>contrato</id>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <configuration>
+              <inputSpec>${project.basedir}/src/main/resources/static/openapi.yaml</inputSpec>
+              <generatorName>spring</generatorName>
+              <apiPackage>mx.com.liverpool.customerorders.contract</apiPackage>
+              <modelPackage>mx.com.liverpool.customerorders.contract.model</modelPackage>
+              <modelNameSuffix>Dto</modelNameSuffix>
+              <cleanupOutput>true</cleanupOutput>
+              <!-- Solo interfaces y modelos: ni pruebas, ni documentos, ni un proyecto aparte -->
+              <generateApiTests>false</generateApiTests>
+              <generateApiDocumentation>false</generateApiDocumentation>
+              <generateModelTests>false</generateModelTests>
+              <generateModelDocumentation>false</generateModelDocumentation>
+              <generateSupportingFiles>false</generateSupportingFiles>
+              <configOptions>
+                <interfaceOnly>true</interfaceOnly>
+                <skipDefaultInterface>true</skipDefaultInterface>
+                <useTags>true</useTags>
+                <useSpringBoot3>true</useSpringBoot3>
+                <useBeanValidation>true</useBeanValidation>
+                <useSpringBuiltInValidation>true</useSpringBuiltInValidation>
+                <openApiNullable>false</openApiNullable>
+                <generateJsonIncludeAnnotations>true</generateJsonIncludeAnnotations>
+                <generateJsonSetterNullsAnnotations>true</generateJsonSetterNullsAnnotations>
+                <!-- La documentación vive en openapi.yaml; el código no la repite en anotaciones -->
+                <documentationProvider>none</documentationProvider>
+                <annotationLibrary>none</annotationLibrary>
+                <requestMappingMode>none</requestMappingMode>
+                <hideGenerationTimestamp>true</hideGenerationTimestamp>
+              </configOptions>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
 
       <!-- Expone la ruta del jar de Mockito para cargarlo como agente en las pruebas -->
@@ -189,6 +242,12 @@
             <goals>
               <goal>report</goal>
             </goals>
+            <configuration>
+              <!-- El código generado del contrato no cuenta en la cobertura (ADR-0008) -->
+              <excludes>
+                <exclude>mx/com/liverpool/customerorders/contract/**</exclude>
+              </excludes>
+            </configuration>
           </execution>
           <execution>
             <id>check-core-coverage</id>
@@ -226,6 +285,10 @@
           <doclint>all,-missing</doclint>
           <failOnWarnings>true</failOnWarnings>
           <quiet>true</quiet>
+          <!-- El código generado del contrato se documenta en openapi.yaml -->
+          <excludePackageNames>
+            mx.com.liverpool.customerorders.contract:mx.com.liverpool.customerorders.contract.*
+          </excludePackageNames>
         </configuration>
       </plugin>
     </plugins>

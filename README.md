@@ -14,6 +14,8 @@ docker compose up --build
 
 La app queda en `http://localhost:8080`. `/actuator/health` está abierto; todo `/api/v1/**` exige el encabezado `X-API-Key` con la clave de demo de [.env.example](.env.example).
 
+Swagger UI queda en `http://localhost:8080/swagger-ui.html` y muestra el contrato del API. Para probar un endpoint desde ahí, captura la API key con el botón *Authorize*.
+
 Para compilar y probar fuera de Docker hace falta el JDK 21. Maven no, porque el repo trae Maven Wrapper. Las pruebas unitarias, ArchUnit y Checkstyle corren sin Docker:
 
 ```powershell
@@ -29,5 +31,6 @@ Las pruebas de integración usan Testcontainers y sí necesitan Docker:
 ## Documentación
 
 - [Plan del reto](docs/plan.md): solución propuesta, cobertura del examen, fases y riesgos.
+- [Contrato del API](src/main/resources/static/openapi.yaml): OpenAPI 3.0.3, escrito antes que el código, con ejemplos de los datos reales. De él se generan las interfaces del adaptador REST.
 - [Glosario](GLOSSARY.md): el lenguaje del dominio.
 - [Decisiones de arquitectura](docs/adr/): un ADR por decisión.

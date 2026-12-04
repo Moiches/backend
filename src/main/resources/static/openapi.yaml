@@ -1,0 +1,1619 @@
+openapi: 3.0.3
+info:
+  title: Gestión de pedidos Liverpool
+  version: 1.0.0
+  description: |
+    Administra clientes y sus direcciones de envío, y permite consultar y buscar sus pedidos.
+
+    - **Autenticación:** todo `/api/v1/**` exige la API key en el encabezado `X-API-Key`. En esta página se captura con el botón *Authorize*.
+    - **Pedidos de solo lectura:** pertenecen al sistema de pedidos. El servicio guarda una copia que se sincroniza cada 5 minutos o a demanda con `POST /api/v1/sync` (ADR-0001).
+    - **Nombres del examen:** el JSON conserva los nombres del examen y del sistema de pedidos. Por ejemplo, `orderStatus` es la fecha estimada de entrega (ADR-0005).
+    - **Errores:** siempre en Problem Details (RFC 9457), con un `code` estable y, si hay datos inválidos, la lista `invalidFields`.
+    - **Paginación:** `page` empieza en 0 y `size` va de 1 a 100.
+    - **Trazas:** el servicio propaga el encabezado `traceparent` (W3C Trace Context).
+
+servers:
+  - url: /
+    description: Este mismo servidor
+
+security:
+  - apiKey: []
+
+tags:
+  - name: Customers
+    description: Clientes. Se identifican con el `userId` del sistema de pedidos.
+  - name: ShippingAddresses
+    description: Direcciones de envío de un cliente. Hasta 10, y siempre una predeterminada.
+  - name: Orders
+    description: Pedidos y sus artículos, de solo lectura.
+  - name: Search
+    description: Búsqueda flexible mientras se escribe, sin importar mayúsculas, acentos, signos ni errores menores de ortografía.
+  - name: Sync
+    description: Sincronización de la copia local con el sistema de pedidos.
+
+paths:
+  /api/v1/customers:
+    post:
+      tags: [Customers]
+      operationId: createCustomer
+      summary: Crea un cliente
+      description: |
+        El `userId` debe ser el mismo con el que el sistema de pedidos identifica al cliente, y ya no cambia (ADR-0004).
+        Si la copia local tiene pedidos de ese `userId`, el cliente nace con ellos en `orders`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerCreateRequest'
+            example:
+              userId: 75c97531-abf5-4524-8107-90aa48d08efc
+              firstName: María
+              paternalLastName: Hernández
+              maternalLastName: López
+              email: maria.hernandez@example.com
+      responses:
+        '201':
+          description: Cliente creado.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+              example:
+                userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                firstName: María
+                paternalLastName: Hernández
+                maternalLastName: López
+                email: maria.hernandez@example.com
+                addresses: []
+                orders: ['3010091676', '30100916760987', '632005897']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Ya existe un cliente con ese `userId` o con ese correo.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                customerAlreadyExists:
+                  summary: El userId ya está registrado
+                  value:
+                    type: about:blank
+                    title: Conflicto
+                    status: 409
+                    detail: Ya existe un cliente con ese userId.
+                    instance: /api/v1/customers
+                    code: CUSTOMER_ALREADY_EXISTS
+                emailAlreadyRegistered:
+                  summary: El correo ya está registrado
+                  value:
+                    type: about:blank
+                    title: Conflicto
+                    status: 409
+                    detail: Ya hay un cliente registrado con ese correo.
+                    instance: /api/v1/customers
+                    code: EMAIL_ALREADY_REGISTERED
+    get:
+      tags: [Customers]
+      operationId: listCustomers
+      summary: Lista los clientes
+      description: Los clientes salen ordenados por `userId`.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Una página de clientes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerPage'
+              example:
+                content:
+                  - userId: 12665a1b2c3d4e5f6a7b8c9d0e
+                    firstName: Jorge
+                    paternalLastName: Ramírez
+                    maternalLastName: null
+                    email: jorge.ramirez@example.com
+                    addresses: []
+                    orders: ['301009163489']
+                  - userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                    firstName: María
+                    paternalLastName: Hernández
+                    maternalLastName: López
+                    email: maria.hernandez@example.com
+                    addresses:
+                      - addressId: 3f1c9a52-8d4e-4b7a-9c61-2e5d7f0a8b13
+                        street: Calle Durazno
+                        exteriorNumber: '27'
+                        interiorNumber: '3'
+                        neighborhood: Las Águilas
+                        postalCode: '01710'
+                        municipality: Álvaro Obregón
+                        city: Ciudad de México
+                        state: Ciudad de México
+                        references: Portón negro junto a la papelería
+                        isDefault: true
+                    orders: ['3010091676', '30100916760987', '632005897']
+                page: 0
+                size: 20
+                totalElements: 2
+                totalPages: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/customers/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Customers]
+      operationId: getCustomer
+      summary: Consulta un cliente
+      description: Trae al cliente con sus direcciones de envío y sus pedidos. El encabezado `ETag` lleva su versión.
+      responses:
+        '200':
+          description: El cliente.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+              example:
+                userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                firstName: María
+                paternalLastName: Hernández
+                maternalLastName: López
+                email: maria.hernandez@example.com
+                addresses:
+                  - addressId: 3f1c9a52-8d4e-4b7a-9c61-2e5d7f0a8b13
+                    street: Calle Durazno
+                    exteriorNumber: '27'
+                    interiorNumber: '3'
+                    neighborhood: Las Águilas
+                    postalCode: '01710'
+                    municipality: Álvaro Obregón
+                    city: Ciudad de México
+                    state: Ciudad de México
+                    references: Portón negro junto a la papelería
+                    isDefault: true
+                orders: ['3010091676', '30100916760987', '632005897']
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+    put:
+      tags: [Customers]
+      operationId: updateCustomer
+      summary: Actualiza los datos de un cliente
+      description: |
+        Reemplaza el nombre, los apellidos y el correo. El `userId` no cambia, y las direcciones se administran en `/addresses`.
+        Con `If-Match`, el cambio solo se aplica si el cliente no cambió desde que se leyó; si cambió, responde 412.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerUpdateRequest'
+            example:
+              firstName: María
+              paternalLastName: Hernández
+              maternalLastName: López
+              email: maria.hernandez.lopez@example.com
+      responses:
+        '200':
+          description: El cliente actualizado.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+              example:
+                userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                firstName: María
+                paternalLastName: Hernández
+                maternalLastName: López
+                email: maria.hernandez.lopez@example.com
+                addresses: []
+                orders: ['3010091676', '30100916760987', '632005897']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+        '409':
+          description: Ya hay otro cliente con ese correo.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Conflicto
+                status: 409
+                detail: Ya hay un cliente registrado con ese correo.
+                instance: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc
+                code: EMAIL_ALREADY_REGISTERED
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+    delete:
+      tags: [Customers]
+      operationId: deleteCustomer
+      summary: Borra un cliente para siempre
+      description: |
+        Elimina al cliente y sus direcciones de envío sin dejar rastro, para atender el derecho de cancelación (ADR-0009).
+        Sus pedidos no se tocan: pertenecen al sistema de pedidos y siguen apareciendo en la búsqueda.
+      responses:
+        '204':
+          description: Cliente borrado.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+
+  /api/v1/customers/{userId}/addresses:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [ShippingAddresses]
+      operationId: addShippingAddress
+      summary: Agrega una dirección de envío
+      description: |
+        Un cliente tiene hasta 10 direcciones. La primera queda como predeterminada, y `isDefault: true` vuelve predeterminada a la nueva.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShippingAddressRequest'
+            example:
+              street: Calle Durazno
+              exteriorNumber: '27'
+              interiorNumber: '3'
+              neighborhood: Las Águilas
+              postalCode: '01710'
+              municipality: Álvaro Obregón
+              city: Ciudad de México
+              state: Ciudad de México
+              references: Portón negro junto a la papelería
+              isDefault: true
+      responses:
+        '201':
+          description: Dirección agregada.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShippingAddress'
+              example:
+                addressId: 3f1c9a52-8d4e-4b7a-9c61-2e5d7f0a8b13
+                street: Calle Durazno
+                exteriorNumber: '27'
+                interiorNumber: '3'
+                neighborhood: Las Águilas
+                postalCode: '01710'
+                municipality: Álvaro Obregón
+                city: Ciudad de México
+                state: Ciudad de México
+                references: Portón negro junto a la papelería
+                isDefault: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+        '409':
+          description: El cliente ya tiene 10 direcciones de envío.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Conflicto
+                status: 409
+                detail: El cliente ya tiene 10 direcciones de envío; borra una antes de agregar otra.
+                instance: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc/addresses
+                code: ADDRESS_LIMIT_REACHED
+    get:
+      tags: [ShippingAddresses]
+      operationId: listShippingAddresses
+      summary: Lista las direcciones de envío de un cliente
+      description: Salen en el orden en que se agregaron.
+      responses:
+        '200':
+          description: Las direcciones del cliente; una lista vacía si no tiene.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 10
+                items:
+                  $ref: '#/components/schemas/ShippingAddress'
+              example:
+                - addressId: 3f1c9a52-8d4e-4b7a-9c61-2e5d7f0a8b13
+                  street: Calle Durazno
+                  exteriorNumber: '27'
+                  interiorNumber: '3'
+                  neighborhood: Las Águilas
+                  postalCode: '01710'
+                  municipality: Álvaro Obregón
+                  city: Ciudad de México
+                  state: Ciudad de México
+                  references: Portón negro junto a la papelería
+                  isDefault: true
+                - addressId: b7e2d0c4-1a9f-4c3e-8d25-6f0b9a7c1e42
+                  street: Avenida Juárez
+                  exteriorNumber: '2925'
+                  interiorNumber: null
+                  neighborhood: La Paz
+                  postalCode: '72160'
+                  municipality: Puebla
+                  city: Puebla
+                  state: Puebla
+                  references: null
+                  isDefault: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+
+  /api/v1/customers/{userId}/addresses/{addressId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/AddressId'
+    get:
+      tags: [ShippingAddresses]
+      operationId: getShippingAddress
+      summary: Consulta una dirección de envío
+      responses:
+        '200':
+          description: La dirección.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShippingAddress'
+              example:
+                addressId: 3f1c9a52-8d4e-4b7a-9c61-2e5d7f0a8b13
+                street: Calle Durazno
+                exteriorNumber: '27'
+                interiorNumber: '3'
+                neighborhood: Las Águilas
+                postalCode: '01710'
+                municipality: Álvaro Obregón
+                city: Ciudad de México
+                state: Ciudad de México
+                references: Portón negro junto a la papelería
+                isDefault: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/CustomerOrAddressNotFound'
+    put:
+      tags: [ShippingAddresses]
+      operationId: updateShippingAddress
+      summary: Actualiza una dirección de envío
+      description: |
+        Reemplaza los datos de la dirección. `isDefault: true` la vuelve la predeterminada; `false` no le quita la marca, porque siempre debe haber una: para cambiarla, marca otra con `true`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShippingAddressRequest'
+            example:
+              street: Calle Durazno
+              exteriorNumber: '27'
+              interiorNumber: '5'
+              neighborhood: Las Águilas
+              postalCode: '01710'
+              municipality: Álvaro Obregón
+              city: Ciudad de México
+              state: Ciudad de México
+              references: Portón negro junto a la papelería
+              isDefault: true
+      responses:
+        '200':
+          description: La dirección actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShippingAddress'
+              example:
+                addressId: 3f1c9a52-8d4e-4b7a-9c61-2e5d7f0a8b13
+                street: Calle Durazno
+                exteriorNumber: '27'
+                interiorNumber: '5'
+                neighborhood: Las Águilas
+                postalCode: '01710'
+                municipality: Álvaro Obregón
+                city: Ciudad de México
+                state: Ciudad de México
+                references: Portón negro junto a la papelería
+                isDefault: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/CustomerOrAddressNotFound'
+    delete:
+      tags: [ShippingAddresses]
+      operationId: deleteShippingAddress
+      summary: Borra una dirección de envío
+      description: Si era la predeterminada, la más antigua de las restantes toma su lugar.
+      responses:
+        '204':
+          description: Dirección borrada.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/CustomerOrAddressNotFound'
+
+  /api/v1/customers/{userId}/orders:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Orders]
+      operationId: listCustomerOrders
+      summary: Lista los pedidos de un cliente
+      description: |
+        Cada pedido trae sus artículos. Salen ordenados por `orderRef` como texto, así que `3010091676` va antes que `632005897`.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Una página de pedidos del cliente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+              example:
+                content:
+                  - orderRef: '3010091676'
+                    userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                    salesChannel: online
+                    orderStatus: '2025-12-06'
+                    storeName: L SANTA FE
+                    items:
+                      - itemId: 3010091676-1132351437
+                        skuId: '1132351437'
+                        quantity: 3
+                        displayName: Pantalón Levi´s
+                        deliveryStatus: Compra en línea
+                        detailAvailable: true
+                      - itemId: 3010091676-1179743767
+                        skuId: '1179743767'
+                        quantity: 4
+                        displayName: Vasos cristal 250ml
+                        deliveryStatus: Compra en tienda
+                        detailAvailable: true
+                  - orderRef: '30100916760987'
+                    userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                    salesChannel: online
+                    orderStatus: '2025-12-06'
+                    storeName: L SANTA FE
+                    items:
+                      - itemId: 30100916760987-1132351437
+                        skuId: '1132351437'
+                        quantity: null
+                        displayName: null
+                        deliveryStatus: null
+                        detailAvailable: false
+                      - itemId: 30100916760987-1179743767
+                        skuId: '1179743767'
+                        quantity: null
+                        displayName: null
+                        deliveryStatus: null
+                        detailAvailable: false
+                  - orderRef: '632005897'
+                    userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                    salesChannel: online
+                    orderStatus: '2026-05-15'
+                    storeName: Monterrey Centro
+                    items:
+                      - itemId: 632005897-749826482
+                        skuId: '749826482'
+                        quantity: null
+                        displayName: null
+                        deliveryStatus: null
+                        detailAvailable: false
+                page: 0
+                size: 20
+                totalElements: 3
+                totalPages: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+
+  /api/v1/orders/search:
+    get:
+      tags: [Search]
+      operationId: searchOrders
+      summary: Busca pedidos mientras se escribe
+      description: |
+        Hace falta al menos uno de `orderRef`, `orderStatus` y `storeName`. Si llegan varios, el pedido debe cumplirlos todos.
+
+        - **`orderRef`:** prefijo del número de pedido; se ignoran los espacios y guiones de la consulta. No tolera errores, porque un dígito distinto es el pedido de otra persona (ADR-0011).
+        - **`orderStatus`:** prefijo de la fecha estimada de entrega, en ISO (`2025-12`) o en dd/mm/aaaa (`06/12`). Tampoco tolera errores: un día de diferencia ya es otra fecha.
+        - **`storeName`:** prefijo de cualquier palabra o del nombre escrito sin espacios. No importan mayúsculas, acentos ni signos, y tolera un error de ortografía si la primera letra coincide (`monterey` encuentra «Monterrey Centro»).
+
+        Primero salen las coincidencias exactas, luego las de prefijo y al final las aproximadas. Los empates se ordenan por `orderRef` como texto.
+      parameters:
+        - name: orderRef
+          in: query
+          description: Número de pedido o su inicio.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+          example: '3010091676'
+        - name: orderStatus
+          in: query
+          description: Fecha estimada de entrega o su inicio, en ISO o en dd/mm/aaaa.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+          example: '2025-12'
+        - name: storeName
+          in: query
+          description: Nombre de la tienda o su inicio.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+          example: santa fe
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Los pedidos que coinciden, del más al menos parecido; una lista vacía si no hay.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderSearchResponse'
+              examples:
+                exactFirst:
+                  summary: orderRef=3010091676
+                  value:
+                    results:
+                      - orderRef: '3010091676'
+                        userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                        salesChannel: online
+                        orderStatus: '2025-12-06'
+                        storeName: L SANTA FE
+                      - orderRef: '30100916760987'
+                        userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                        salesChannel: online
+                        orderStatus: '2025-12-06'
+                        storeName: L SANTA FE
+                byStore:
+                  summary: storeName=santa fe
+                  value:
+                    results:
+                      - orderRef: '3010091676'
+                        userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                        salesChannel: online
+                        orderStatus: '2025-12-06'
+                        storeName: L SANTA FE
+                      - orderRef: '30100916760987'
+                        userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                        salesChannel: online
+                        orderStatus: '2025-12-06'
+                        storeName: L SANTA FE
+                combined:
+                  summary: storeName=monterrey y orderStatus=2025-12
+                  value:
+                    results:
+                      - orderRef: '301009163489'
+                        userId: 12665a1b2c3d4e5f6a7b8c9d0e
+                        salesChannel: online
+                        orderStatus: '2025-12-06'
+                        storeName: Monterrey Centro
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/orders/{orderRef}:
+    parameters:
+      - $ref: '#/components/parameters/OrderRef'
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Consulta un pedido
+      description: |
+        Trae el pedido con su canal de venta, su fecha estimada de entrega, su tienda y sus artículos.
+        Un artículo que el pedido menciona pero que el sistema de pedidos no describe sale con `detailAvailable: false`.
+      responses:
+        '200':
+          description: El pedido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              examples:
+                withDetail:
+                  summary: Artículos con detalle
+                  value:
+                    orderRef: '3010091676'
+                    userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                    salesChannel: online
+                    orderStatus: '2025-12-06'
+                    storeName: L SANTA FE
+                    items:
+                      - itemId: 3010091676-1132351437
+                        skuId: '1132351437'
+                        quantity: 3
+                        displayName: Pantalón Levi´s
+                        deliveryStatus: Compra en línea
+                        detailAvailable: true
+                      - itemId: 3010091676-1179743767
+                        skuId: '1179743767'
+                        quantity: 4
+                        displayName: Vasos cristal 250ml
+                        deliveryStatus: Compra en tienda
+                        detailAvailable: true
+                withoutDetail:
+                  summary: Artículo sin detalle
+                  value:
+                    orderRef: '632005897'
+                    userId: 75c97531-abf5-4524-8107-90aa48d08efc
+                    salesChannel: online
+                    orderStatus: '2026-05-15'
+                    storeName: Monterrey Centro
+                    items:
+                      - itemId: 632005897-749826482
+                        skuId: '749826482'
+                        quantity: null
+                        displayName: null
+                        deliveryStatus: null
+                        detailAvailable: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/OrderNotFound'
+
+  /api/v1/items/search:
+    get:
+      tags: [Search]
+      operationId: searchItems
+      summary: Busca artículos por nombre mientras se escribe
+      description: |
+        Busca el prefijo de cualquier palabra de `displayName` o del nombre escrito sin espacios. No importan mayúsculas, acentos ni signos, y tolera un error de ortografía si la primera letra coincide.
+
+        Primero salen las coincidencias exactas, luego las de prefijo y al final las aproximadas. Los empates se ordenan por `orderRef` como texto.
+
+        Cada resultado trae el `orderRef` de su pedido. Los artículos sin detalle no aparecen, porque no tienen nombre.
+      parameters:
+        - name: displayName
+          in: query
+          required: true
+          description: Nombre del artículo o su inicio.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+          example: levis
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Los artículos que coinciden, del más al menos parecido; una lista vacía si no hay.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemSearchResponse'
+              examples:
+                apostrophe:
+                  summary: displayName=levis
+                  value:
+                    results:
+                      - itemId: 20251208711700070401-ci55712179998
+                        skuId: ci55712179998
+                        displayName: Playera cabellero Levi´s
+                        quantity: 1
+                        deliveryStatus: Compra en tienda
+                        orderRef: '20251208711700070401'
+                      - itemId: 3010091676-1132351437
+                        skuId: '1132351437'
+                        displayName: Pantalón Levi´s
+                        quantity: 3
+                        deliveryStatus: Compra en línea
+                        orderRef: '3010091676'
+                compact:
+                  summary: displayName=playstation
+                  value:
+                    results:
+                      - itemId: 20251216366900020031-898
+                        skuId: '898'
+                        displayName: Play Station 5
+                        quantity: 1
+                        deliveryStatus: Pedido entregado
+                        orderRef: '20251216366900020031'
+                typo:
+                  summary: displayName=celular
+                  value:
+                    results:
+                      - itemId: 301009163489-5434323412
+                        skuId: '5434323412'
+                        displayName: Celula iPhone 14
+                        quantity: 1
+                        deliveryStatus: Compra en línea
+                        orderRef: '301009163489'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/sync:
+    post:
+      tags: [Sync]
+      operationId: synchronizeOrders
+      summary: Sincroniza los pedidos a demanda
+      description: |
+        Descarga los pedidos y los artículos del sistema de pedidos y actualiza la copia local. Después recalcula `orders` en cada cliente y la proyección de la búsqueda.
+        Si la descarga falla, la copia local no cambia y sigue sirviendo la última versión buena.
+      responses:
+        '200':
+          description: Resultado de la sincronización.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncRun'
+              example:
+                startedAt: '2026-12-04T20:00:00.120Z'
+                finishedAt: '2026-12-04T20:00:01.480Z'
+                ordersReceived: 8
+                inserted: 8
+                updated: 0
+                deleted: 0
+                skipped: 0
+                itemsWithoutDetail: 3
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Ya hay una sincronización en curso.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Conflicto
+                status: 409
+                detail: Ya hay una sincronización en curso; intenta en unos minutos.
+                instance: /api/v1/sync
+                code: SYNC_IN_PROGRESS
+        '502':
+          description: El sistema de pedidos no respondió.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Falla en un sistema externo
+                status: 502
+                detail: El sistema de pedidos no respondió; se conserva la última copia buena.
+                instance: /api/v1/sync
+                code: ORDER_SYSTEM_UNAVAILABLE
+
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Clave del API (ADR-0012). En local es la de `.env.example`; la de la nube va en el mensaje de entrega.
+
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: Identificador del cliente en el sistema de pedidos.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{1,64}$'
+      example: 75c97531-abf5-4524-8107-90aa48d08efc
+    AddressId:
+      name: addressId
+      in: path
+      required: true
+      description: Identificador de la dirección de envío.
+      schema:
+        type: string
+        format: uuid
+      example: 3f1c9a52-8d4e-4b7a-9c61-2e5d7f0a8b13
+    OrderRef:
+      name: orderRef
+      in: path
+      required: true
+      description: Número de pedido.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{1,64}$'
+      example: '3010091676'
+    Page:
+      name: page
+      in: query
+      description: Número de página, desde 0.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Elementos por página.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+    Limit:
+      name: limit
+      in: query
+      description: Máximo de resultados.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 50
+        default: 10
+    IfMatch:
+      name: If-Match
+      in: header
+      description: El `ETag` de la última lectura. Si el cliente cambió desde entonces, responde 412.
+      schema:
+        type: string
+      example: '"3"'
+
+  headers:
+    ETag:
+      description: Versión del cliente. Va en `If-Match` para no pisar cambios de otros.
+      schema:
+        type: string
+        example: '"3"'
+    Location:
+      description: Ruta del recurso creado.
+      schema:
+        type: string
+        format: uri-reference
+        example: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc
+
+  responses:
+    BadRequest:
+      description: Algún dato no es válido o la solicitud está mal formada.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            validationFailed:
+              summary: Datos inválidos
+              value:
+                type: about:blank
+                title: Solicitud inválida
+                status: 400
+                detail: Uno o más datos no son válidos; revisa invalidFields.
+                instance: /api/v1/customers
+                code: VALIDATION_FAILED
+                invalidFields:
+                  - field: email
+                    message: debe ser una dirección de correo electrónico con formato correcto
+            malformedRequest:
+              summary: JSON mal formado
+              value:
+                type: about:blank
+                title: Solicitud inválida
+                status: 400
+                detail: La solicitud no se pudo interpretar; revisa su formato.
+                instance: /api/v1/customers
+                code: MALFORMED_REQUEST
+    Unauthorized:
+      description: Falta la API key o no es válida.
+      headers:
+        WWW-Authenticate:
+          description: Cómo autenticarse.
+          schema:
+            type: string
+            example: ApiKey header="X-API-Key"
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            apiKeyMissing:
+              summary: Sin API key
+              value:
+                type: about:blank
+                title: No autenticado
+                status: 401
+                detail: Envía la API key en el encabezado X-API-Key.
+                instance: /api/v1/customers
+                code: API_KEY_MISSING
+            apiKeyInvalid:
+              summary: API key incorrecta
+              value:
+                type: about:blank
+                title: No autenticado
+                status: 401
+                detail: La API key del encabezado X-API-Key no es válida.
+                instance: /api/v1/customers
+                code: API_KEY_INVALID
+    CustomerNotFound:
+      description: No existe un cliente con ese `userId`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: No encontrado
+            status: 404
+            detail: No existe un cliente con ese userId.
+            instance: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc
+            code: CUSTOMER_NOT_FOUND
+    CustomerOrAddressNotFound:
+      description: No existe el cliente o no tiene esa dirección de envío.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            customerNotFound:
+              summary: No existe el cliente
+              value:
+                type: about:blank
+                title: No encontrado
+                status: 404
+                detail: No existe un cliente con ese userId.
+                instance: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc/addresses/3f1c9a52-8d4e-4b7a-9c61-2e5d7f0a8b13
+                code: CUSTOMER_NOT_FOUND
+            addressNotFound:
+              summary: El cliente no tiene esa dirección
+              value:
+                type: about:blank
+                title: No encontrado
+                status: 404
+                detail: El cliente no tiene una dirección de envío con ese addressId.
+                instance: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc/addresses/3f1c9a52-8d4e-4b7a-9c61-2e5d7f0a8b13
+                code: ADDRESS_NOT_FOUND
+    OrderNotFound:
+      description: No existe un pedido con ese número.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: No encontrado
+            status: 404
+            detail: No existe un pedido con ese número.
+            instance: /api/v1/orders/3010091677
+            code: ORDER_NOT_FOUND
+    PreconditionFailed:
+      description: El cliente cambió desde que se leyó; el `If-Match` ya no coincide.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Precondición fallida
+            status: 412
+            detail: El recurso cambió desde que lo consultaste; vuelve a leerlo y repite el cambio.
+            instance: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc
+            code: PRECONDITION_FAILED
+
+  schemas:
+    CustomerCreateRequest:
+      type: object
+      description: Datos para crear un cliente.
+      required: [userId, firstName, paternalLastName, email]
+      properties:
+        userId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          description: Identificador del cliente en el sistema de pedidos. No siempre es un UUID (ADR-0004).
+          example: 75c97531-abf5-4524-8107-90aa48d08efc
+        firstName:
+          type: string
+          maxLength: 100
+          pattern: '^.*\S.*$'
+          description: Nombre o nombres.
+          example: María
+        paternalLastName:
+          type: string
+          maxLength: 100
+          pattern: '^.*\S.*$'
+          description: Apellido paterno.
+          example: Hernández
+        maternalLastName:
+          type: string
+          maxLength: 100
+          pattern: '^.*\S.*$'
+          nullable: true
+          description: Apellido materno. Es opcional.
+          example: López
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Correo electrónico. Es único sin distinguir mayúsculas.
+          example: maria.hernandez@example.com
+
+    CustomerUpdateRequest:
+      type: object
+      description: Datos de un cliente que se pueden cambiar.
+      required: [firstName, paternalLastName, email]
+      properties:
+        firstName:
+          type: string
+          maxLength: 100
+          pattern: '^.*\S.*$'
+          description: Nombre o nombres.
+          example: María
+        paternalLastName:
+          type: string
+          maxLength: 100
+          pattern: '^.*\S.*$'
+          description: Apellido paterno.
+          example: Hernández
+        maternalLastName:
+          type: string
+          maxLength: 100
+          pattern: '^.*\S.*$'
+          nullable: true
+          description: Apellido materno. Es opcional.
+          example: López
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Correo electrónico. Es único sin distinguir mayúsculas.
+          example: maria.hernandez@example.com
+
+    Customer:
+      type: object
+      description: Un cliente con sus direcciones de envío y sus pedidos.
+      required: [userId, firstName, paternalLastName, maternalLastName, email, addresses, orders]
+      properties:
+        userId:
+          type: string
+          description: Identificador del cliente en el sistema de pedidos.
+          example: 75c97531-abf5-4524-8107-90aa48d08efc
+        firstName:
+          type: string
+          description: Nombre o nombres.
+          example: María
+        paternalLastName:
+          type: string
+          description: Apellido paterno.
+          example: Hernández
+        maternalLastName:
+          type: string
+          nullable: true
+          description: Apellido materno; nulo si no lo tiene.
+          example: López
+        email:
+          type: string
+          format: email
+          description: Correo electrónico.
+          example: maria.hernandez@example.com
+        addresses:
+          type: array
+          maxItems: 10
+          description: Direcciones de envío; si hay alguna, exactamente una es la predeterminada.
+          items:
+            $ref: '#/components/schemas/ShippingAddress'
+        orders:
+          type: array
+          description: Números de pedido (`orderRef`) del cliente según la última sincronización.
+          items:
+            type: string
+          example: ['3010091676', '30100916760987', '632005897']
+
+    CustomerPage:
+      type: object
+      description: Una página de clientes.
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Customer'
+        page:
+          type: integer
+          format: int32
+          description: Número de página, desde 0.
+          example: 0
+        size:
+          type: integer
+          format: int32
+          description: Elementos por página.
+          example: 20
+        totalElements:
+          type: integer
+          format: int64
+          description: Total de clientes.
+          example: 2
+        totalPages:
+          type: integer
+          format: int32
+          description: Total de páginas.
+          example: 1
+
+    ShippingAddressRequest:
+      type: object
+      description: Datos de una dirección de envío.
+      required: [street, exteriorNumber, neighborhood, postalCode, municipality, city, state]
+      properties:
+        street:
+          type: string
+          maxLength: 150
+          pattern: '^.*\S.*$'
+          description: Calle.
+          example: Calle Durazno
+        exteriorNumber:
+          type: string
+          maxLength: 20
+          pattern: '^.*\S.*$'
+          description: Número exterior.
+          example: '27'
+        interiorNumber:
+          type: string
+          maxLength: 20
+          pattern: '^.*\S.*$'
+          nullable: true
+          description: Número interior. Es opcional.
+          example: '3'
+        neighborhood:
+          type: string
+          maxLength: 100
+          pattern: '^.*\S.*$'
+          description: Colonia.
+          example: Las Águilas
+        postalCode:
+          type: string
+          pattern: '^\d{5}$'
+          description: Código postal de 5 dígitos.
+          example: '01710'
+        municipality:
+          type: string
+          maxLength: 100
+          pattern: '^.*\S.*$'
+          description: Alcaldía o municipio.
+          example: Álvaro Obregón
+        city:
+          type: string
+          maxLength: 100
+          pattern: '^.*\S.*$'
+          description: Ciudad.
+          example: Ciudad de México
+        state:
+          type: string
+          maxLength: 100
+          pattern: '^.*\S.*$'
+          description: Estado.
+          example: Ciudad de México
+        references:
+          type: string
+          maxLength: 250
+          pattern: '^.*\S.*$'
+          nullable: true
+          description: Referencias para encontrar el lugar. Es opcional.
+          example: Portón negro junto a la papelería
+        isDefault:
+          type: boolean
+          default: false
+          description: |
+            `true` la vuelve la dirección predeterminada. `false` no le quita la marca a la actual: para cambiarla, marca otra con `true`.
+          example: true
+
+    ShippingAddress:
+      type: object
+      description: Una dirección de envío del cliente.
+      required: [addressId, street, exteriorNumber, interiorNumber, neighborhood, postalCode, municipality, city, state, references, isDefault]
+      properties:
+        addressId:
+          type: string
+          format: uuid
+          description: Identificador de la dirección, asignado por el servicio.
+          example: 3f1c9a52-8d4e-4b7a-9c61-2e5d7f0a8b13
+        street:
+          type: string
+          description: Calle.
+          example: Calle Durazno
+        exteriorNumber:
+          type: string
+          description: Número exterior.
+          example: '27'
+        interiorNumber:
+          type: string
+          nullable: true
+          description: Número interior; nulo si no tiene.
+          example: '3'
+        neighborhood:
+          type: string
+          description: Colonia.
+          example: Las Águilas
+        postalCode:
+          type: string
+          description: Código postal.
+          example: '01710'
+        municipality:
+          type: string
+          description: Alcaldía o municipio.
+          example: Álvaro Obregón
+        city:
+          type: string
+          description: Ciudad.
+          example: Ciudad de México
+        state:
+          type: string
+          description: Estado.
+          example: Ciudad de México
+        references:
+          type: string
+          nullable: true
+          description: Referencias para encontrar el lugar; nulo si no tiene.
+          example: Portón negro junto a la papelería
+        isDefault:
+          type: boolean
+          description: Si es la dirección predeterminada del cliente.
+          example: true
+
+    SalesChannel:
+      type: string
+      description: Canal de venta. `online` es la app o el sitio web; `physical`, una tienda física.
+      enum: [online, physical]
+      example: online
+
+    Order:
+      type: object
+      description: Un pedido con sus artículos, copiado del sistema de pedidos.
+      required: [orderRef, userId, salesChannel, orderStatus, storeName, items]
+      properties:
+        orderRef:
+          type: string
+          description: Número de pedido.
+          example: '3010091676'
+        userId:
+          type: string
+          description: Identificador del cliente dueño del pedido.
+          example: 75c97531-abf5-4524-8107-90aa48d08efc
+        salesChannel:
+          $ref: '#/components/schemas/SalesChannel'
+        orderStatus:
+          type: string
+          format: date
+          nullable: true
+          description: |
+            Fecha estimada de entrega. El examen y el sistema de pedidos la llaman `orderStatus` (ADR-0005). Es nula si el sistema de pedidos envió una fecha inválida.
+          example: '2025-12-06'
+        storeName:
+          type: string
+          description: Tienda asociada al pedido, con los espacios repetidos ya reducidos a uno.
+          example: L SANTA FE
+        items:
+          type: array
+          description: Artículos del pedido.
+          items:
+            $ref: '#/components/schemas/OrderItem'
+
+    OrderItem:
+      type: object
+      description: |
+        Un artículo del pedido. Si el sistema de pedidos no tiene su detalle, `detailAvailable` es `false` y `quantity`, `displayName` y `deliveryStatus` son nulos.
+      required: [itemId, skuId, quantity, displayName, deliveryStatus, detailAvailable]
+      properties:
+        itemId:
+          type: string
+          description: Código de artículo, formado por el número de pedido y el SKU.
+          example: 3010091676-1132351437
+        skuId:
+          type: string
+          description: SKU del producto.
+          example: '1132351437'
+        quantity:
+          type: integer
+          format: int32
+          nullable: true
+          description: Cantidad comprada.
+          example: 3
+        displayName:
+          type: string
+          nullable: true
+          description: Nombre del artículo, tal como lo escribe el sistema de pedidos.
+          example: Pantalón Levi´s
+        deliveryStatus:
+          type: string
+          nullable: true
+          description: Estado de entrega del artículo.
+          example: Compra en línea
+        detailAvailable:
+          type: boolean
+          description: Si el sistema de pedidos tiene el detalle del artículo.
+          example: true
+
+    OrderPage:
+      type: object
+      description: Una página de pedidos.
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+        page:
+          type: integer
+          format: int32
+          description: Número de página, desde 0.
+          example: 0
+        size:
+          type: integer
+          format: int32
+          description: Elementos por página.
+          example: 20
+        totalElements:
+          type: integer
+          format: int64
+          description: Total de pedidos.
+          example: 3
+        totalPages:
+          type: integer
+          format: int32
+          description: Total de páginas.
+          example: 1
+
+    OrderSummary:
+      type: object
+      description: Un pedido encontrado por la búsqueda, sin sus artículos.
+      required: [orderRef, userId, salesChannel, orderStatus, storeName]
+      properties:
+        orderRef:
+          type: string
+          description: Número de pedido.
+          example: '3010091676'
+        userId:
+          type: string
+          description: Identificador del cliente dueño del pedido.
+          example: 75c97531-abf5-4524-8107-90aa48d08efc
+        salesChannel:
+          $ref: '#/components/schemas/SalesChannel'
+        orderStatus:
+          type: string
+          format: date
+          nullable: true
+          description: Fecha estimada de entrega.
+          example: '2025-12-06'
+        storeName:
+          type: string
+          description: Tienda asociada al pedido.
+          example: L SANTA FE
+
+    OrderSearchResponse:
+      type: object
+      description: Resultado de una búsqueda de pedidos.
+      required: [results]
+      properties:
+        results:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/OrderSummary'
+
+    ItemSearchResult:
+      type: object
+      description: Un artículo encontrado por la búsqueda, con el número de su pedido.
+      required: [itemId, skuId, displayName, quantity, deliveryStatus, orderRef]
+      properties:
+        itemId:
+          type: string
+          description: Código de artículo.
+          example: 3010091676-1132351437
+        skuId:
+          type: string
+          description: SKU del producto.
+          example: '1132351437'
+        displayName:
+          type: string
+          description: Nombre del artículo.
+          example: Pantalón Levi´s
+        quantity:
+          type: integer
+          format: int32
+          description: Cantidad comprada.
+          example: 3
+        deliveryStatus:
+          type: string
+          description: Estado de entrega del artículo.
+          example: Compra en línea
+        orderRef:
+          type: string
+          description: Número del pedido al que pertenece.
+          example: '3010091676'
+
+    ItemSearchResponse:
+      type: object
+      description: Resultado de una búsqueda de artículos.
+      required: [results]
+      properties:
+        results:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ItemSearchResult'
+
+    SyncRun:
+      type: object
+      description: Resultado de una sincronización con el sistema de pedidos.
+      required: [startedAt, finishedAt, ordersReceived, inserted, updated, deleted, skipped, itemsWithoutDetail]
+      properties:
+        startedAt:
+          type: string
+          format: date-time
+          description: Inicio de la sincronización.
+          example: '2026-12-04T20:00:00.120Z'
+        finishedAt:
+          type: string
+          format: date-time
+          description: Fin de la sincronización.
+          example: '2026-12-04T20:00:01.480Z'
+        ordersReceived:
+          type: integer
+          format: int32
+          description: Pedidos que llegaron del sistema de pedidos.
+          example: 8
+        inserted:
+          type: integer
+          format: int32
+          description: Pedidos nuevos en la copia local.
+          example: 8
+        updated:
+          type: integer
+          format: int32
+          description: Pedidos que ya estaban en la copia y cambiaron.
+          example: 0
+        deleted:
+          type: integer
+          format: int32
+          description: Pedidos que ya no existen en el sistema de pedidos y salieron de la copia.
+          example: 0
+        skipped:
+          type: integer
+          format: int32
+          description: Registros omitidos por datos inválidos, como un pedido sin `orderRef` o sin `userId`.
+          example: 0
+        itemsWithoutDetail:
+          type: integer
+          format: int32
+          description: Artículos que los pedidos mencionan pero que el sistema de pedidos no describe.
+          example: 3
+
+    Problem:
+      type: object
+      description: Error en formato Problem Details (RFC 9457).
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          description: Tipo del problema; `about:blank` indica que basta con el estado HTTP.
+          example: about:blank
+        title:
+          type: string
+          description: Resumen del problema, en español.
+          example: No encontrado
+        status:
+          type: integer
+          format: int32
+          description: Estado HTTP.
+          example: 404
+        detail:
+          type: string
+          description: Explicación para personas, en español.
+          example: No existe un cliente con ese userId.
+        instance:
+          type: string
+          description: Ruta de la solicitud que falló.
+          example: /api/v1/customers/75c97531-abf5-4524-8107-90aa48d08efc
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        invalidFields:
+          type: array
+          description: Datos inválidos; solo aparece con `VALIDATION_FAILED`.
+          items:
+            $ref: '#/components/schemas/InvalidField'
+
+    InvalidField:
+      type: object
+      description: Un dato inválido y la regla que no cumple.
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: Nombre del campo o del parámetro.
+          example: email
+        message:
+          type: string
+          description: Qué regla no cumple, en español.
+          example: debe ser una dirección de correo electrónico con formato correcto
+
+    ErrorCode:
+      type: string
+      description: |
+        Código estable del error, para que los clientes reaccionen sin interpretar textos.
+
+        | Código | HTTP | Cuándo |
+        |---|---|---|
+        | `VALIDATION_FAILED` | 400 | Algún dato no cumple sus reglas; el detalle va en `invalidFields` |
+        | `MALFORMED_REQUEST` | 400 | La solicitud no se pudo interpretar, como un JSON mal formado |
+        | `API_KEY_MISSING` | 401 | Falta el encabezado `X-API-Key` |
+        | `API_KEY_INVALID` | 401 | La API key no es válida |
+        | `ACCESS_DENIED` | 403 | La solicitud no tiene permiso |
+        | `RESOURCE_NOT_FOUND` | 404 | La ruta no existe |
+        | `CUSTOMER_NOT_FOUND` | 404 | No existe un cliente con ese `userId` |
+        | `ADDRESS_NOT_FOUND` | 404 | El cliente no tiene esa dirección de envío |
+        | `ORDER_NOT_FOUND` | 404 | No existe un pedido con ese número |
+        | `METHOD_NOT_ALLOWED` | 405 | La ruta no admite ese método HTTP |
+        | `NOT_ACCEPTABLE` | 406 | El servicio no puede responder en el formato pedido en `Accept` |
+        | `CUSTOMER_ALREADY_EXISTS` | 409 | Ya existe un cliente con ese `userId` |
+        | `EMAIL_ALREADY_REGISTERED` | 409 | Ya hay un cliente con ese correo |
+        | `ADDRESS_LIMIT_REACHED` | 409 | El cliente ya tiene 10 direcciones de envío |
+        | `SYNC_IN_PROGRESS` | 409 | Ya hay una sincronización en curso |
+        | `PRECONDITION_FAILED` | 412 | El recurso cambió desde que se leyó (`If-Match`) |
+        | `UNSUPPORTED_MEDIA_TYPE` | 415 | El `Content-Type` no es `application/json` |
+        | `REQUEST_REJECTED` | 4xx | Otro rechazo de la solicitud |
+        | `INTERNAL_ERROR` | 500 | Error inesperado; la causa queda en los logs |
+        | `ORDER_SYSTEM_UNAVAILABLE` | 502 | El sistema de pedidos no respondió; queda la última copia buena |
+        | `SERVICE_UNAVAILABLE` | 503 | El servicio no puede atender por ahora |
+      enum:
+        - VALIDATION_FAILED
+        - MALFORMED_REQUEST
+        - API_KEY_MISSING
+        - API_KEY_INVALID
+        - ACCESS_DENIED
+        - RESOURCE_NOT_FOUND
+        - CUSTOMER_NOT_FOUND
+        - ADDRESS_NOT_FOUND
+        - ORDER_NOT_FOUND
+        - METHOD_NOT_ALLOWED
+        - NOT_ACCEPTABLE
+        - CUSTOMER_ALREADY_EXISTS
+        - EMAIL_ALREADY_REGISTERED
+        - ADDRESS_LIMIT_REACHED
+        - SYNC_IN_PROGRESS
+        - PRECONDITION_FAILED
+        - UNSUPPORTED_MEDIA_TYPE
+        - REQUEST_REJECTED
+        - INTERNAL_ERROR
+        - ORDER_SYSTEM_UNAVAILABLE
+        - SERVICE_UNAVAILABLE
+      example: CUSTOMER_NOT_FOUND
