@@ -1,0 +1,3 @@
+# La tolerancia a errores de ortografía solo aplica al texto libre
+
+El examen pide una búsqueda que tolere errores mínimos de ortografía, pero el número de pedido y la fecha estimada de entrega solo se buscan por prefijo, sin fuzzy. En los datos reales, `20251208711700070401` y `20251208711600070401` difieren en un dígito y son de clientes distintos: con fuzzy, buscar uno mostraría también el pedido de otra persona. En una fecha, un día de diferencia ya es otra fecha. Ambos siguen siendo flexibles: el número de pedido ignora espacios y guiones, y la fecha acepta ISO (`2025-12`) y dd/mm/aaaa (`06/12`). El fuzzy se queda en el nombre de la tienda y en el nombre del artículo.

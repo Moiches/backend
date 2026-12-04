@@ -1,0 +1,11 @@
+# Fin de línea LF en el repo, para que mvnw y los scripts funcionen en Linux y en CI
+* text=auto eol=lf
+
+# Los scripts de Windows conservan CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binarios
+*.jar binary
+*.png binary
+*.jpg binary

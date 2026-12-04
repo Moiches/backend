@@ -1,0 +1,22 @@
+# Maven
+target/
+
+# Variables de entorno locales (la plantilla .env.example sí se versiona)
+.env
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+out/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+
+# Configuración local de Claude Code
+.claude/settings.local.json
