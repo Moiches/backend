@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awscdk.App;
 import software.amazon.awscdk.AppProps;
 import software.amazon.awscdk.Environment;
@@ -192,6 +194,7 @@ class CustomerOrdersStackTest {
         list(path(properties(deployRole()), "AssumeRolePolicyDocument", "Statement"));
 
     assertThat(trust).hasSize(1);
+    // El repositorio firma con el sub inmutable, que lleva los IDs de la cuenta y del repositorio.
     assertThat(trust.get(0))
         .containsEntry("Action", "sts:AssumeRoleWithWebIdentity")
         .containsEntry(
@@ -201,7 +204,31 @@ class CustomerOrdersStackTest {
                 Map.of(
                     "token.actions.githubusercontent.com:aud", "sts.amazonaws.com",
                     "token.actions.githubusercontent.com:sub",
-                    "repo:Moiches/backend:ref:refs/heads/main")));
+                    "repo:Moiches@69322296/backend@1483876569:ref:refs/heads/main")));
+  }
+
+  @Test
+  void acceptsTheNameBasedSubjectOfOlderRepositories() {
+    // Los repositorios creados antes del 15 de julio de 2026 firman sin IDs, salvo que se cambien.
+    Template nameBased =
+        synthesize(Map.of(CustomerOrdersStack.SUBJECT_PREFIX_CONTEXT, "repo:octo-org/octo-repo"));
+
+    nameBased.hasResourceProperties(
+        "AWS::IAM::Role",
+        Map.of(
+            "RoleName",
+            CustomerOrdersStack.DEPLOY_ROLE_NAME,
+            "AssumeRolePolicyDocument",
+            Map.of(
+                "Statement",
+                List.of(
+                    Map.of(
+                        "Condition",
+                        Map.of(
+                            "StringEquals",
+                            Map.of(
+                                "token.actions.githubusercontent.com:sub",
+                                "repo:octo-org/octo-repo:ref:refs/heads/main")))))));
   }
 
   @Test
@@ -278,11 +305,20 @@ class CustomerOrdersStackTest {
         .hasMessageContaining(CustomerOrdersStack.DOMAIN_CONTEXT);
   }
 
-  @Test
-  void requiresTheGitHubRepository() {
-    assertThatThrownBy(() -> synthesize(Map.of(CustomerOrdersStack.REPOSITORY_CONTEXT, "")))
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "",
+        // El repositorio sin el prefijo repo:, como iba antes en cdk.json.
+        "Moiches/backend",
+        // El sub completo en vez del prefijo.
+        "repo:Moiches@69322296/backend@1483876569:ref:refs/heads/main"
+      })
+  void requiresTheSubjectPrefixGitHubReports(String prefix) {
+    assertThatThrownBy(
+            () -> synthesize(Map.of(CustomerOrdersStack.SUBJECT_PREFIX_CONTEXT, prefix)))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining(CustomerOrdersStack.REPOSITORY_CONTEXT);
+        .hasMessageContaining(CustomerOrdersStack.SUBJECT_PREFIX_CONTEXT);
   }
 
   @Test

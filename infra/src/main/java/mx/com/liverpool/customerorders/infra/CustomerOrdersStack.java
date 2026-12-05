@@ -81,8 +81,13 @@ public class CustomerOrdersStack extends Stack {
   /** El rol de GitHub Actions; con nombre fijo, su ARN no cambia si el stack se recrea. */
   public static final String DEPLOY_ROLE_NAME = "customer-orders-github-deploy";
 
-  /** Contexto con el repositorio de GitHub que despliega, como {@code owner/repo}. */
-  public static final String REPOSITORY_CONTEXT = "githubRepository";
+  /**
+   * Contexto con el prefijo del sub de los tokens OIDC que GitHub firma para el repositorio que
+   * despliega, como lo da {@code gh api repos/OWNER/REPO/actions/oidc/customization/sub}: {@code
+   * repo:owner@id/repo@id} en los repositorios con el sub inmutable, que es el de los creados desde
+   * el 15 de julio de 2026, y {@code repo:owner/repo} en los demás.
+   */
+  public static final String SUBJECT_PREFIX_CONTEXT = "githubSubjectPrefix";
 
   /** Contexto que indica si la cuenta ya tiene el proveedor OIDC de GitHub. */
   public static final String OIDC_PROVIDER_EXISTS_CONTEXT = "githubOidcProviderExists";
@@ -92,7 +97,9 @@ public class CustomerOrdersStack extends Stack {
 
   private static final String GITHUB_OIDC_HOST = "token.actions.githubusercontent.com";
 
-  private static final Pattern GITHUB_REPOSITORY = Pattern.compile("[\\w.-]+/[\\w.-]+");
+  /** El prefijo del sub, con los IDs de la cuenta y del repositorio o sin ellos. */
+  private static final Pattern GITHUB_SUBJECT_PREFIX =
+      Pattern.compile("repo:[\\w.-]+(@\\d+)?/[\\w.-]+(@\\d+)?");
 
   private static final Pattern DOMAIN =
       Pattern.compile("([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}");
@@ -287,7 +294,8 @@ public class CustomerOrdersStack extends Stack {
       CfnDocument deployDocument,
       Instance instance,
       List<StringParameter> deployTarget) {
-    // Solo los workflows de main del repositorio, y nada más, pueden tomar el rol.
+    // Solo los workflows de main del repositorio, y nada más, pueden tomar el rol. Con el sub
+    // inmutable, un repositorio nuevo con el mismo nombre tendría otro ID y tampoco podría.
     Role role =
         Role.Builder.create(this, "GitHubDeployRole")
             .roleName(DEPLOY_ROLE_NAME)
@@ -303,7 +311,7 @@ public class CustomerOrdersStack extends Stack {
                             GITHUB_OIDC_HOST + ":aud",
                             "sts.amazonaws.com",
                             GITHUB_OIDC_HOST + ":sub",
-                            "repo:" + gitHubRepository() + ":ref:refs/heads/main"))))
+                            gitHubSubjectPrefix() + ":ref:refs/heads/main"))))
             .build();
 
     role.addToPolicy(
@@ -373,13 +381,16 @@ public class CustomerOrdersStack extends Stack {
         .build();
   }
 
-  private String gitHubRepository() {
-    Object repository = getNode().tryGetContext(REPOSITORY_CONTEXT);
-    if (repository == null || !GITHUB_REPOSITORY.matcher(repository.toString()).matches()) {
+  private String gitHubSubjectPrefix() {
+    Object prefix = getNode().tryGetContext(SUBJECT_PREFIX_CONTEXT);
+    if (prefix == null || !GITHUB_SUBJECT_PREFIX.matcher(prefix.toString()).matches()) {
       throw new IllegalArgumentException(
-          "Falta el contexto " + REPOSITORY_CONTEXT + " con el repositorio como owner/repo");
+          "Falta el contexto "
+              + SUBJECT_PREFIX_CONTEXT
+              + " con el prefijo del sub de GitHub, como repo:owner@id/repo@id; lo da gh api"
+              + " repos/OWNER/REPO/actions/oidc/customization/sub");
     }
-    return repository.toString();
+    return prefix.toString();
   }
 
   private IStringParameter secret(String id, String name) {

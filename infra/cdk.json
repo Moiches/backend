@@ -1,7 +1,7 @@
 {
   "app": "..\\mvnw.cmd -q compile exec:java",
   "context": {
-    "githubRepository": "Moiches/backend",
+    "githubSubjectPrefix": "repo:Moiches@69322296/backend@1483876569",
     "githubOidcProviderExists": true,
     "@aws-cdk/aws-signer:signingProfileNamePassedToCfn": true,
     "@aws-cdk/aws-ecs-patterns:secGroupsDisablesImplicitOpenListener": true,
