@@ -18,7 +18,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import mx.com.liverpool.customerorders.customer.application.CustomerService;
 import mx.com.liverpool.customerorders.customer.application.InMemoryCustomerRepository;
 import mx.com.liverpool.customerorders.shared.adapter.in.web.security.ApiKeyAuthenticationFilter;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,11 +71,6 @@ class CustomerControllerTest {
 
   @Autowired
   private InMemoryCustomerRepository repository;
-
-  @BeforeEach
-  void startWithoutCustomers() {
-    repository.clear();
-  }
 
   @Nested
   class Creation {
