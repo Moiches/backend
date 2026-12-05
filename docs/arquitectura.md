@@ -37,7 +37,7 @@ flowchart LR
 
 ## Componentes
 
-Dentro del API, cada módulo es un hexágono. Los adaptadores de entrada llaman a los casos de uso por sus puertos de entrada, y los casos de uso salen al exterior solo por sus puertos de salida, que implementan los adaptadores de salida. Las flechas llevan el nombre de los puertos.
+Dentro del API, cada módulo es un hexágono. Los adaptadores de entrada llaman a los casos de uso por sus puertos de entrada, y los casos de uso salen al exterior solo por sus puertos de salida, que implementan los adaptadores de salida. Las flechas llevan el nombre de los puertos. Las punteadas van de los oyentes de Clientes y Búsqueda al servicio que publica `OrdersSynchronized`.
 
 ```mermaid
 flowchart TB
@@ -47,28 +47,28 @@ flowchart TB
         cOut["MongoCustomerRepository"]
     end
     subgraph pedidos ["Pedidos"]
-        oIn["OrderController, SyncController<br/>ScheduledOrderSync<br/>OrderSyncHealthIndicator"]
+        oIn["OrderController<br/>SyncController<br/>ScheduledOrderSync<br/>OrderSyncHealthIndicator"]
         oApp["OrderSynchronizationService<br/>OrderQueryService"]
-        oOut["MockApiOrderSystem o JsonCopyOrderSystem<br/>MongoOrderRepository, MongoSyncRunRepository<br/>ShedLockSyncLock, SpringOrderEvents<br/>MicrometerSyncMonitor"]
+        oOut["MockApiOrderSystem<br/>o JsonCopyOrderSystem<br/>MongoOrderRepository<br/>MongoSyncRunRepository<br/>ShedLockSyncLock<br/>SpringOrderEvents<br/>MicrometerSyncMonitor"]
     end
     subgraph busqueda ["Búsqueda"]
         sIn["SearchController<br/>ProjectionRebuildListener"]
         sApp["SearchService"]
-        sOut["MongoSearchProjection, SearchIndexes<br/>MicrometerSearchMonitor"]
+        sOut["MongoSearchProjection<br/>SearchIndexes<br/>MicrometerSearchMonitor"]
     end
     sistema["Sistema de pedidos"]
     base[("MongoDB")]
 
-    cIn -->|"ManageCustomers, ManageShippingAddresses<br/>ListCustomerOrders, RefreshCustomerOrders"| cApp
+    cIn -->|"ManageCustomers<br/>ManageShippingAddresses<br/>ListCustomerOrders<br/>RefreshCustomerOrders"| cApp
+    cIn -.->|"Escucha<br/>OrdersSynchronized"| oApp
     cApp -->|"CustomerRepository"| cOut
     cApp -->|"QueryOrders"| oApp
-    oIn -->|"SynchronizeOrders, QueryOrders<br/>QuerySyncStatus"| oApp
-    oApp -->|"OrderSystem, OrderRepository, SyncRunRepository<br/>SyncLock, OrderEvents, SyncMonitor"| oOut
-    oOut -.->|"OrdersSynchronized"| cIn
-    oOut -.->|"OrdersSynchronized"| sIn
-    sIn -->|"SearchOrders, SearchItems<br/>RebuildSearchProjection"| sApp
+    oIn -->|"SynchronizeOrders<br/>QueryOrders<br/>QuerySyncStatus"| oApp
+    oApp -->|"OrderSystem, OrderRepository<br/>SyncRunRepository, SyncLock<br/>OrderEvents, SyncMonitor"| oOut
+    sIn -->|"SearchOrders<br/>SearchItems<br/>RebuildSearchProjection"| sApp
+    sIn -.->|"Escucha<br/>OrdersSynchronized"| oApp
     sApp -->|"QueryOrders"| oApp
-    sApp -->|"SearchProjection, SearchMonitor"| sOut
+    sApp -->|"SearchProjection<br/>SearchMonitor"| sOut
     oOut --> sistema
     cOut --> base
     oOut --> base
