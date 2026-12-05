@@ -6,6 +6,8 @@ import mx.com.liverpool.customerorders.contract.model.CustomerCreateRequestDto;
 import mx.com.liverpool.customerorders.contract.model.CustomerDto;
 import mx.com.liverpool.customerorders.contract.model.CustomerPageDto;
 import mx.com.liverpool.customerorders.contract.model.CustomerUpdateRequestDto;
+import mx.com.liverpool.customerorders.contract.model.OrderPageDto;
+import mx.com.liverpool.customerorders.customer.application.port.in.ListCustomerOrders;
 import mx.com.liverpool.customerorders.customer.application.port.in.ManageCustomers;
 import mx.com.liverpool.customerorders.customer.domain.Customer;
 import mx.com.liverpool.customerorders.shared.domain.CustomerId;
@@ -16,7 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * Atiende {@code /api/v1/customers}: alta, consulta, cambio y borrado de clientes.
+ * Atiende {@code /api/v1/customers}: alta, consulta, cambio y borrado de clientes, y la lista de
+ * los pedidos de cada uno.
  *
  * <p>Las rutas y las validaciones de entrada vienen de la interfaz generada del contrato. Las
  * respuestas con un cliente llevan su versión en el encabezado {@code ETag}.
@@ -25,14 +28,17 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class CustomerController implements CustomersApi {
 
   private final ManageCustomers customers;
+  private final ListCustomerOrders customerOrders;
 
   /**
    * Crea el controlador.
    *
    * @param customers los casos de uso de clientes
+   * @param customerOrders el caso de uso que lista los pedidos de un cliente
    */
-  public CustomerController(ManageCustomers customers) {
+  public CustomerController(ManageCustomers customers, ListCustomerOrders customerOrders) {
     this.customers = customers;
+    this.customerOrders = customerOrders;
   }
 
   @Override
@@ -80,5 +86,14 @@ public class CustomerController implements CustomersApi {
   public ResponseEntity<Void> deleteCustomer(String userId) {
     customers.delete(new CustomerId(userId));
     return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  public ResponseEntity<OrderPageDto> listCustomerOrders(
+      String userId, Integer page, Integer size) {
+    PageRequest pageRequest = new PageRequest(page, size);
+    return ResponseEntity.ok(
+        CustomerWebMapper.toOrderPageDto(
+            customerOrders.listOrders(new CustomerId(userId), pageRequest)));
   }
 }

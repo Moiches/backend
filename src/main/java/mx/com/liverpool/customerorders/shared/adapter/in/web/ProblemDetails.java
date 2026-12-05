@@ -68,6 +68,7 @@ public final class ProblemDetails {
       case 409 -> "Conflicto";
       case 412 -> "Precondición fallida";
       case 415 -> "Tipo de contenido no soportado";
+      case 502 -> "Falla en un sistema externo";
       case 503 -> "Servicio no disponible";
       default -> status >= 500 ? "Error interno del servidor" : "Solicitud rechazada";
     };

@@ -21,6 +21,8 @@ class CustomerDocument {
 
   static final String COLLECTION = "customers";
   static final String EMAIL_KEY = "emailKey";
+  static final String ORDERS = "orders";
+  static final String VERSION = "version";
 
   @Id String id;
   String firstName;

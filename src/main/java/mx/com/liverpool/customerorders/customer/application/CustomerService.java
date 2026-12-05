@@ -8,8 +8,10 @@ import java.util.function.Supplier;
 import mx.com.liverpool.customerorders.customer.application.port.in.ConcurrentUpdateException;
 import mx.com.liverpool.customerorders.customer.application.port.in.CustomerChangedException;
 import mx.com.liverpool.customerorders.customer.application.port.in.CustomerData;
+import mx.com.liverpool.customerorders.customer.application.port.in.ListCustomerOrders;
 import mx.com.liverpool.customerorders.customer.application.port.in.ManageCustomers;
 import mx.com.liverpool.customerorders.customer.application.port.in.ManageShippingAddresses;
+import mx.com.liverpool.customerorders.customer.application.port.in.RefreshCustomerOrders;
 import mx.com.liverpool.customerorders.customer.application.port.in.ShippingAddressData;
 import mx.com.liverpool.customerorders.customer.application.port.in.VersionCondition;
 import mx.com.liverpool.customerorders.customer.application.port.out.CustomerRepository;
@@ -17,34 +19,44 @@ import mx.com.liverpool.customerorders.customer.application.port.out.VersionConf
 import mx.com.liverpool.customerorders.customer.domain.Customer;
 import mx.com.liverpool.customerorders.customer.domain.CustomerNotFoundException;
 import mx.com.liverpool.customerorders.customer.domain.ShippingAddress;
+import mx.com.liverpool.customerorders.order.application.port.in.OrderView;
+import mx.com.liverpool.customerorders.order.application.port.in.QueryOrders;
 import mx.com.liverpool.customerorders.shared.domain.CustomerId;
 import mx.com.liverpool.customerorders.shared.domain.Page;
 import mx.com.liverpool.customerorders.shared.domain.PageRequest;
 
 /**
- * Casos de uso de clientes y de sus direcciones de envío.
+ * Casos de uso de clientes, de sus direcciones de envío y de sus pedidos.
  *
  * <p>Cada cambio lee al cliente, le aplica la regla del dominio y lo guarda solo si nadie lo
  * cambió entretanto. Si otro cambio se guardó primero, lo vuelve a leer y repite el cambio,
  * hasta {@value #MAX_ATTEMPTS} veces. Así, dos solicitudes simultáneas no dejan a un cliente
  * con 11 direcciones ni con dos predeterminadas.
+ *
+ * <p>Los pedidos los consulta a Pedidos por su puerto de entrada: al dar de alta a un cliente,
+ * para llenar {@code orders}, y tras cada sincronización, para recalcularlo en todos.
  */
-public final class CustomerService implements ManageCustomers, ManageShippingAddresses {
+public final class CustomerService
+    implements ManageCustomers, ManageShippingAddresses, ListCustomerOrders, RefreshCustomerOrders {
 
   /** Intentos para guardar un cambio cuando otros cambios simultáneos se guardan primero. */
   public static final int MAX_ATTEMPTS = 3;
 
   private final CustomerRepository repository;
+  private final QueryOrders orders;
   private final Supplier<UUID> addressIds;
 
   /**
    * Crea el servicio.
    *
    * @param repository dónde se guardan los clientes
+   * @param orders las consultas de Pedidos sobre la copia local de los pedidos
    * @param addressIds de dónde salen los identificadores de las direcciones nuevas
    */
-  public CustomerService(CustomerRepository repository, Supplier<UUID> addressIds) {
+  public CustomerService(
+      CustomerRepository repository, QueryOrders orders, Supplier<UUID> addressIds) {
     this.repository = Objects.requireNonNull(repository, "repository");
+    this.orders = Objects.requireNonNull(orders, "orders");
     this.addressIds = Objects.requireNonNull(addressIds, "addressIds");
   }
 
@@ -57,6 +69,7 @@ public final class CustomerService implements ManageCustomers, ManageShippingAdd
             data.paternalLastName(),
             data.maternalLastName(),
             data.email());
+    customer.replaceOrders(orders.orderNumbersOf(customerId));
     return repository.add(customer);
   }
 
@@ -122,6 +135,19 @@ public final class CustomerService implements ManageCustomers, ManageShippingAdd
   public void deleteShippingAddress(CustomerId customerId, UUID addressId) {
     change(
         customerId, VersionCondition.any(), customer -> customer.removeShippingAddress(addressId));
+  }
+
+  @Override
+  public Page<OrderView> listOrders(CustomerId customerId, PageRequest pageRequest) {
+    if (!repository.exists(customerId)) {
+      throw new CustomerNotFoundException(customerId);
+    }
+    return orders.listByCustomer(customerId, pageRequest);
+  }
+
+  @Override
+  public int refreshOrders() {
+    return repository.replaceOrders(orders.orderNumbersByCustomer());
   }
 
   private Customer change(

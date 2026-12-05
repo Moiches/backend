@@ -491,7 +491,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/UserId'
     get:
-      tags: [Orders]
+      tags: [Customers]
       operationId: listCustomerOrders
       summary: Lista los pedidos de un cliente
       description: |

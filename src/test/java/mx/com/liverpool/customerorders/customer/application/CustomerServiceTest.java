@@ -6,10 +6,20 @@ import static mx.com.liverpool.customerorders.customer.CustomerFixtures.durazno;
 import static mx.com.liverpool.customerorders.customer.CustomerFixtures.jorgeData;
 import static mx.com.liverpool.customerorders.customer.CustomerFixtures.juarez;
 import static mx.com.liverpool.customerorders.customer.CustomerFixtures.mariaData;
+import static mx.com.liverpool.customerorders.order.OrderFixtures.NON_UUID_CUSTOMER_ORDER;
+import static mx.com.liverpool.customerorders.order.OrderFixtures.SINGLE_ITEM;
+import static mx.com.liverpool.customerorders.order.OrderFixtures.WITHOUT_DETAIL;
+import static mx.com.liverpool.customerorders.order.OrderFixtures.WITH_DETAIL;
+import static mx.com.liverpool.customerorders.order.OrderFixtures.ofNonUuidCustomer;
+import static mx.com.liverpool.customerorders.order.OrderFixtures.physicalStore;
+import static mx.com.liverpool.customerorders.order.OrderFixtures.singleItem;
+import static mx.com.liverpool.customerorders.order.OrderFixtures.withDetail;
+import static mx.com.liverpool.customerorders.order.OrderFixtures.withoutDetail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -26,18 +36,28 @@ import mx.com.liverpool.customerorders.customer.domain.Email;
 import mx.com.liverpool.customerorders.customer.domain.EmailAlreadyRegisteredException;
 import mx.com.liverpool.customerorders.customer.domain.ShippingAddress;
 import mx.com.liverpool.customerorders.customer.domain.ShippingAddressNotFoundException;
+import mx.com.liverpool.customerorders.order.application.InMemoryOrderRepository;
+import mx.com.liverpool.customerorders.order.application.OrderQueryService;
+import mx.com.liverpool.customerorders.order.application.port.in.OrderView;
 import mx.com.liverpool.customerorders.shared.domain.Page;
 import mx.com.liverpool.customerorders.shared.domain.PageRequest;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/** Casos de uso de clientes y direcciones de envío, con el repositorio en memoria. */
+/**
+ * Casos de uso de clientes, direcciones de envío y pedidos, con los repositorios en memoria y las
+ * consultas reales de Pedidos.
+ */
 class CustomerServiceTest {
 
   private final InMemoryCustomerRepository repository = new InMemoryCustomerRepository();
+  private final InMemoryOrderRepository orderCopy = new InMemoryOrderRepository();
   private final AtomicLong addressCounter = new AtomicLong();
   private final CustomerService service =
-      new CustomerService(repository, () -> new UUID(0, addressCounter.incrementAndGet()));
+      new CustomerService(
+          repository,
+          new OrderQueryService(orderCopy),
+          () -> new UUID(0, addressCounter.incrementAndGet()));
 
   @Nested
   class Registration {
@@ -317,6 +337,100 @@ class CustomerServiceTest {
       ShippingAddress added = service.addShippingAddress(MARIA, durazno(false));
 
       assertThat(service.listShippingAddresses(MARIA)).containsExactly(added);
+    }
+  }
+
+  @Nested
+  class Orders {
+
+    @Test
+    void registrationTakesTheOrdersAlreadyInTheCopy() {
+      orderCopy.replaceAll(List.of(withDetail(), withoutDetail(), singleItem()));
+
+      Customer registered = service.register(MARIA, mariaData());
+
+      assertThat(registered.orders()).containsExactly(WITH_DETAIL, WITHOUT_DETAIL, SINGLE_ITEM);
+      assertThat(registered.version()).isZero();
+    }
+
+    @Test
+    void listsTheOrdersOfTheCustomerInPages() {
+      orderCopy.replaceAll(List.of(withDetail(), withoutDetail(), singleItem()));
+      service.register(MARIA, mariaData());
+
+      Page<OrderView> first = service.listOrders(MARIA, new PageRequest(0, 2));
+
+      assertThat(first.content())
+          .extracting(OrderView::orderNumber)
+          .containsExactly(WITH_DETAIL, WITHOUT_DETAIL);
+      assertThat(first.totalElements()).isEqualTo(3);
+    }
+
+    @Test
+    void customerWithoutOrdersHasAnEmptyList() {
+      service.register(MARIA, mariaData());
+
+      assertThat(service.listOrders(MARIA, new PageRequest(0, 20)).content()).isEmpty();
+    }
+
+    @Test
+    void listingTheOrdersOfAnUnknownCustomerFails() {
+      orderCopy.replaceAll(List.of(withDetail()));
+      PageRequest firstPage = new PageRequest(0, 20);
+
+      assertThatThrownBy(() -> service.listOrders(MARIA, firstPage))
+          .isInstanceOf(CustomerNotFoundException.class)
+          .hasMessageContaining(MARIA.value());
+    }
+
+    @Test
+    void refreshingChangesOnlyTheCustomersWhoseOrdersChanged() {
+      service.register(MARIA, mariaData());
+      service.register(JORGE, jorgeData());
+      orderCopy.replaceAll(List.of(withDetail(), withoutDetail(), singleItem()));
+
+      int changed = service.refreshOrders();
+
+      assertThat(changed).isEqualTo(1);
+      assertThat(service.get(MARIA).orders())
+          .containsExactly(WITH_DETAIL, WITHOUT_DETAIL, SINGLE_ITEM);
+      assertThat(service.get(MARIA).version()).isEqualTo(1);
+      assertThat(service.get(JORGE).version()).isZero();
+    }
+
+    @Test
+    void refreshingTwiceWithTheSameCopyChangesNobodyTheSecondTime() {
+      service.register(MARIA, mariaData());
+      orderCopy.replaceAll(List.of(withDetail()));
+      service.refreshOrders();
+
+      assertThat(service.refreshOrders()).isZero();
+      assertThat(service.get(MARIA).version()).isEqualTo(1);
+    }
+
+    @Test
+    void ordersThatLeaveTheCopyLeaveTheCustomer() {
+      orderCopy.replaceAll(List.of(withDetail(), ofNonUuidCustomer()));
+      service.register(MARIA, mariaData());
+      service.register(JORGE, jorgeData());
+      orderCopy.replaceAll(List.of(ofNonUuidCustomer()));
+
+      int changed = service.refreshOrders();
+
+      assertThat(changed).isEqualTo(1);
+      assertThat(service.get(MARIA).orders()).isEmpty();
+      assertThat(service.get(MARIA).version()).isEqualTo(1);
+      assertThat(service.get(JORGE).orders()).containsExactly(NON_UUID_CUSTOMER_ORDER);
+      assertThat(service.get(JORGE).version()).isZero();
+    }
+
+    @Test
+    void ordersOfUnregisteredCustomersDoNotCreateCustomers() {
+      service.register(MARIA, mariaData());
+      orderCopy.replaceAll(List.of(physicalStore()));
+
+      assertThat(service.refreshOrders()).isZero();
+      assertThat(service.list(new PageRequest(0, 20)).totalElements()).isEqualTo(1);
     }
   }
 }

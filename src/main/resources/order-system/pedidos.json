@@ -1,0 +1,90 @@
+[
+  {
+    "orderRef": "3010091676",
+    "userId": "75c97531-abf5-4524-8107-90aa48d08efc",
+    "canal": "online",
+    "orderStatus": "2025-12-06",
+    "marketPlace": false,
+    "giftRegistry": false,
+    "items": ["3010091676-1132351437", "3010091676-1179743767"],
+    "storeName": "L  SANTA FE",
+    "id": "1"
+  },
+  {
+    "orderRef": "20251216366900020031",
+    "userId": "aa2ae8bf-6b32-45dc-bb69-14e899bd8fed",
+    "canal": "physical",
+    "orderStatus": "2025-12-08",
+    "marketPlace": false,
+    "giftRegistry": false,
+    "items": ["20251216366900020031-1171500610", "20251216366900020031-898"],
+    "storeName": "Liverpool Galerías Toluca",
+    "id": "2"
+  },
+  {
+    "orderRef": "20251208711700070401",
+    "userId": "b446eb39-84fc-46e2-923b-91771d806c38",
+    "canal": "physical",
+    "orderStatus": "2025-11-20",
+    "marketPlace": false,
+    "giftRegistry": false,
+    "items": ["20251208711700070401-ci55715674037", "20251208711700070401-ci55712179998"],
+    "storeName": "Liverpool Galerías Serdán",
+    "id": "3"
+  },
+  {
+    "orderRef": "20251208711600070401",
+    "userId": "93a5c099-3bbe-4718-8a0a-2e1bae0e08c8",
+    "canal": "physical",
+    "orderStatus": "2025-11-10",
+    "marketPlace": true,
+    "giftRegistry": false,
+    "items": ["20251208711600070401-1179251813", "20251208711600070401-1150792602"],
+    "storeName": "Liverpool Angelópolis",
+    "id": "4"
+  },
+  {
+    "orderRef": "4550129455",
+    "userId": "f6ec8262-7017-4532-a382-70c86e7844fc",
+    "canal": "online",
+    "orderStatus": "2025-12-05",
+    "marketPlace": false,
+    "giftRegistry": false,
+    "items": ["4550129455-ci55667397890", "4550129455-1106253214"],
+    "storeName": "Liverpool Parque Puebla",
+    "id": "5"
+  },
+  {
+    "orderRef": "30100916760987",
+    "canal": "online",
+    "orderStatus": "2025-12-06",
+    "marketPlace": false,
+    "giftRegistry": false,
+    "items": ["30100916760987-1132351437", "30100916760987-1179743767"],
+    "storeName": "L  SANTA FE",
+    "id": "6",
+    "userId": "75c97531-abf5-4524-8107-90aa48d08efc"
+  },
+  {
+    "orderRef": "632005897",
+    "canal": "online",
+    "orderStatus": "2026-05-15",
+    "marketPlace": false,
+    "giftRegistry": false,
+    "items": ["632005897-749826482"],
+    "storeName": "Monterrey Centro",
+    "id": "7",
+    "userId": "75c97531-abf5-4524-8107-90aa48d08efc"
+  },
+  {
+    "orderRef": "301009163489",
+    "canal": "online",
+    "orderStatus": "2025-12-06",
+    "marketPlace": false,
+    "giftRegistry": false,
+    "items": ["301009163489-5434323412"],
+    "storeName": "Monterrey Centro",
+    "id": "8",
+    "userId": "12665a1b2c3d4e5f6a7b8c9d0e"
+  }
+]

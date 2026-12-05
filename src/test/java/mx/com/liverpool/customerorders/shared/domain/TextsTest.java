@@ -34,6 +34,26 @@ class TextsTest {
   }
 
   @Test
+  void singleSpacedTextHasOneSpaceBetweenWords() {
+    assertThat(Texts.requiredSingleSpaced("storeName", " L  SANTA\tFE ", 100))
+        .isEqualTo("L SANTA FE");
+    assertThat(Texts.requiredSingleSpaced("storeName", "L\u00A0\u00A0SANTA FE", 100)) // NBSP
+        .isEqualTo("L SANTA FE");
+  }
+
+  @Test
+  void singleSpacedTextIsStillRequired() {
+    assertThatThrownBy(() -> Texts.requiredSingleSpaced("storeName", null, 100))
+        .isInstanceOf(InvalidValueException.class)
+        .hasMessage("Es obligatorio.");
+  }
+
+  @Test
+  void collapsingSpacesKeepsTheEnds() {
+    assertThat(Texts.collapseSpaces("  a  b  ")).isEqualTo(" a b ");
+  }
+
+  @Test
   void optionalTextCanBeMissingButNotBlank() {
     assertThat(Texts.optional("references", null, 250)).isNull();
     assertThat(Texts.optional("references", " Portón negro ", 250)).isEqualTo("Portón negro");

@@ -20,5 +20,7 @@ services:
       MONGODB_URI: mongodb://mongodb:27017/customer_orders?directConnection=true
       # Clave de demo para uso local; se cambia en .env (ver .env.example).
       API_KEY: ${API_KEY:-demo-api-key-local-only}
+      # De dónde salen los pedidos: mockapi, o json-copy para la copia del repositorio sin red.
+      ORDER_SYSTEM_SOURCE: ${ORDER_SYSTEM_SOURCE:-mockapi}
     ports:
       - "127.0.0.1:8080:8080"

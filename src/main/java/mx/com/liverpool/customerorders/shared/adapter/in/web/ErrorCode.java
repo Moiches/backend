@@ -34,6 +34,9 @@ public enum ErrorCode {
   /** El cliente no tiene una dirección de envío con el {@code addressId} de la ruta. */
   ADDRESS_NOT_FOUND("El cliente no tiene una dirección de envío con ese addressId."),
 
+  /** La copia local no tiene un pedido con el {@code orderRef} de la ruta. */
+  ORDER_NOT_FOUND("No existe un pedido con ese número."),
+
   /** El recurso existe, pero no admite el método HTTP usado. */
   METHOD_NOT_ALLOWED("El recurso no admite este método HTTP."),
 
@@ -53,6 +56,9 @@ public enum ErrorCode {
   ADDRESS_LIMIT_REACHED(
       "El cliente ya tiene 10 direcciones de envío; borra una antes de agregar otra."),
 
+  /** Otra sincronización con el sistema de pedidos tiene el candado. */
+  SYNC_IN_PROGRESS("Ya hay una sincronización en curso; intenta en unos minutos."),
+
   /** El recurso cambió desde que se leyó: el {@code If-Match} ya no coincide. */
   PRECONDITION_FAILED(
       "El recurso cambió desde que lo consultaste; vuelve a leerlo y repite el cambio."),
@@ -64,7 +70,11 @@ public enum ErrorCode {
   REQUEST_REJECTED("El servicio rechazó la solicitud."),
 
   /** Un error inesperado del servicio; su causa queda en el log, no en la respuesta. */
-  INTERNAL_ERROR("Ocurrió un error inesperado.");
+  INTERNAL_ERROR("Ocurrió un error inesperado."),
+
+  /** El sistema de pedidos no respondió; la copia local conserva la última versión buena. */
+  ORDER_SYSTEM_UNAVAILABLE(
+      "El sistema de pedidos no respondió; se conserva la última copia buena.");
 
   private final String detail;
 
