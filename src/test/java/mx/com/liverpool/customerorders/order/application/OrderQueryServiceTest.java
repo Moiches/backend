@@ -111,4 +111,21 @@ class OrderQueryServiceTest {
             entry(MARIA, List.of(WITH_DETAIL, WITHOUT_DETAIL, SINGLE_ITEM)),
             entry(TOLUCA_CUSTOMER, List.of(PHYSICAL_STORE)));
   }
+
+  @Test
+  void listsEveryOrderWithItsItemsSortedAsText() {
+    List<OrderView> orders = service.listAll();
+
+    assertThat(orders)
+        .extracting(OrderView::orderNumber)
+        .containsExactly(PHYSICAL_STORE, WITH_DETAIL, WITHOUT_DETAIL, SINGLE_ITEM);
+    assertThat(orders.get(1)).isEqualTo(service.get(WITH_DETAIL));
+  }
+
+  @Test
+  void anEmptyCopyListsNoOrders() {
+    repository.clear();
+
+    assertThat(service.listAll()).isEmpty();
+  }
 }

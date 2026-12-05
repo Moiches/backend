@@ -16,8 +16,8 @@ import org.springframework.http.ResponseEntity;
  * Revisa el esqueleto de punta a punta con la aplicación completa: salud, seguridad, métricas y
  * la publicación del contrato.
  *
- * <p>Las métricas de la sincronización existen desde el arranque, en cero, para que las alertas
- * y los tableros no dependan de que ya haya corrido una.
+ * <p>Las métricas de la sincronización y de la búsqueda existen desde el arranque, en cero, para
+ * que las alertas y los tableros no dependan de que ya haya corrido una.
  */
 @RunningApplication
 class CustomerOrdersApplicationIT {
@@ -80,6 +80,15 @@ class CustomerOrdersApplicationIT {
         .contains("orders_sync_seconds_count")
         .contains("orders_sync_changes_total")
         .contains("orders_sync_dirty_data_total");
+  }
+
+  @Test
+  void publishesTheSearchMetricsFromTheStart() {
+    ResponseEntity<String> response = getWithApiKey("/actuator/prometheus");
+
+    // Incluso la de las búsquedas fallidas, aunque ninguna haya fallado.
+    assertThat(response.getBody())
+        .containsPattern("search_queries_seconds_count\\{[^}]*outcome=\"failure\"");
   }
 
   @Test

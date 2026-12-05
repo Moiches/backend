@@ -93,6 +93,11 @@ public class InMemoryOrderRepository implements OrderRepository {
     return grouped;
   }
 
+  @Override
+  public synchronized List<Order> findAll() {
+    return List.copyOf(orders.values());
+  }
+
   private List<Order> ofCustomer(CustomerId customerId) {
     return orders.values().stream()
         .filter(order -> order.customerId().equals(customerId))
