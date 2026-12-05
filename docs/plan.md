@@ -2,7 +2,7 @@
 
 Este documento cierra la planeación del examen técnico backend: qué solución recomiendo a largo plazo, cómo se cubre cada requisito y en qué orden se construye. Las decisiones salieron de tres rondas de preguntas y viven en los [ADRs](adr/) y en el [glosario](../GLOSSARY.md); aquí solo se resumen y se enlazan.
 
-**Estado al 4 de diciembre de 2026:** Fases 1 a 4 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 5 en revisión: tras cada sincronización, Búsqueda reconstruye su proyección, y los 15 casos de §6 responden lo esperado y en orden contra atlas-local. De la Fase 0 siguen pendientes la cuenta de Atlas y, en la de AWS, revisar los créditos y crear las alertas de Budgets.
+**Estado al 4 de diciembre de 2026:** Fases 1 a 5 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 6 en revisión: el stack de CDK con sus pruebas, el workflow Infra y el despliegue desde GitHub Actions están listos. Falta crear la infraestructura en las cuentas, como dice la [guía de despliegue](despliegue.md): Atlas y la prueba de autocompletado, revisar los créditos y crear las alertas de Budgets, los dos parámetros, `cdk bootstrap`, `cdk deploy` y el secreto del repo.
 
 ## 1. La solución recomendada a largo plazo
 
@@ -337,12 +337,13 @@ Según [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md):
   - ECR Public para la imagen, que guarda hasta 50 GB sin costo;
   - una EC2 t4g.small en la VPC por omisión y en el modo estándar de CPU, con Amazon Linux 2023, Docker Compose, un disco gp3 de 8 GB, una Elastic IP y un grupo de seguridad que solo abre los puertos 80 y 443;
   - un rol para la instancia que solo lee esos parámetros y permite entrar con Session Manager, sin SSH; la imagen pública se descarga sin credenciales;
-  - el proveedor OIDC de GitHub, si la cuenta no lo tiene, y un rol de IAM para que GitHub Actions publique la imagen para ARM en ECR Public y despliegue con Run Command, sin llaves guardadas ni permisos sobre la infraestructura.
+  - el proveedor OIDC de GitHub, si la cuenta no lo tiene, y un rol de IAM para que GitHub Actions publique la imagen para ARM en ECR Public y despliegue con Run Command, sin llaves guardadas ni permisos sobre la infraestructura;
+  - el documento de Run Command con que se despliega: escribe Compose, Caddy y el script de despliegue en la instancia, y solo acepta imágenes de ECR Public.
 - **En la instancia:**
   - la app con el perfil `cloud` y un límite de memoria, para que la JVM deje espacio a Caddy y al sistema en los 2 GB;
   - Caddy, con un certificado de Let's Encrypt para un nombre que apunte a la Elastic IP: un dominio propio o uno de sslip.io;
   - los logs, con la rotación de Docker.
-- **Al terminar la evaluación:** `cdk destroy`; después se borran el stack `CDKToolkit`, su bucket y los dos parámetros.
+- **Al terminar la evaluación:** se borra el repositorio de ECR Public con sus imágenes, se corre `cdk destroy` y después se borran el stack `CDKToolkit`, su bucket y los dos parámetros ([guía de despliegue](despliegue.md#al-terminar-la-evaluación)).
 
 ## 10. Entregables
 
@@ -413,7 +414,7 @@ Las estimaciones son orientativas, en días de trabajo enfocado: unos 10 en tota
 - Atlas Free y prueba de autocompletado.
 - En la máquina de quien despliega: la CLI de AWS, Node.js 22 o posterior y la CLI de CDK.
 - Los dos parámetros en Parameter Store, `cdk bootstrap` y el stack de CDK en `infra/`, con sus pruebas en un job aparte de CI (§9, [ADR-0016](adr/0016-infraestructura-con-cdk-en-java.md)).
-- Despliegue desde GitHub Actions.
+- Despliegue desde GitHub Actions, con la [guía de despliegue](despliegue.md) para quien administra la cuenta.
 - **Listo cuando** `cdk deploy` crea el stack desde cero, un merge a `main` despliega solo, la instancia sincroniza cada 5 minutos y la URL pública responde por HTTPS con la API key.
 
 ### Fase 7. Entregables (1 día)
@@ -475,6 +476,9 @@ Versiones confirmadas el 4 de diciembre de 2026:
 | WireMock (`wiremock-standalone`, solo en pruebas) | 3.13.2 |
 | Testcontainers | 1.21.x, la que administra Boot 3.5 |
 | Docker Desktop | 4.31 o posterior, que pide `mongodb-atlas-local` |
+| aws-cdk-lib | 2.278.0, con las banderas recomendadas de esa versión en `infra/cdk.json` |
+| Docker Compose en la instancia | 5.8.1, verificado con su SHA-256 |
+| Caddy | 2.11.9 |
 
 Las demás dependencias van en la versión que administra Boot o en la última estable al crear el proyecto.
 
