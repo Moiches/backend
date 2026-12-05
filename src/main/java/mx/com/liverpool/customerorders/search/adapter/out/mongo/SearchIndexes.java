@@ -1,5 +1,7 @@
 package mx.com.liverpool.customerorders.search.adapter.out.mongo;
 
+import com.mongodb.MongoCommandException;
+import com.mongodb.MongoException;
 import com.mongodb.client.MongoCollection;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -25,13 +27,22 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 final class SearchIndexes {
 
   private static final Logger logger = LoggerFactory.getLogger(SearchIndexes.class);
-  private static final Duration POLL_INTERVAL = Duration.ofMillis(500);
+  // La primera pausa es corta porque en local los índices tardan un par de segundos; las
+  // siguientes se duplican para no preguntarle a Atlas cada medio segundo mientras los construye.
+  private static final Duration FIRST_PAUSE = Duration.ofMillis(500);
+  private static final Duration LONGEST_PAUSE = Duration.ofSeconds(5);
   private static final String FAILED = "FAILED";
 
   private final MongoTemplate mongoTemplate;
+  private final Pause pause;
 
   SearchIndexes(MongoTemplate mongoTemplate) {
+    this(mongoTemplate, Thread::sleep);
+  }
+
+  SearchIndexes(MongoTemplate mongoTemplate, Pause pause) {
     this.mongoTemplate = Objects.requireNonNull(mongoTemplate, "mongoTemplate");
+    this.pause = Objects.requireNonNull(pause, "pause");
   }
 
   /**
@@ -59,7 +70,9 @@ final class SearchIndexes {
   }
 
   /**
-   * Espera a que todos los índices se puedan consultar.
+   * Espera a que todos los índices se puedan consultar. Entre una revisión y la siguiente pasa
+   * medio segundo, y cada pausa dura el doble que la anterior, hasta 5 segundos. Si MongoDB no
+   * puede decir cómo va un índice, como le pasa a veces a Atlas, lo revisa en la vuelta siguiente.
    *
    * @param indexes los índices
    * @param timeout cuánto esperar como máximo
@@ -69,6 +82,7 @@ final class SearchIndexes {
   boolean awaitQueryable(List<SearchIndex> indexes, Duration timeout) {
     long deadline = System.nanoTime() + timeout.toNanos();
     List<SearchIndex> pending = new ArrayList<>(indexes);
+    Duration nextPause = FIRST_PAUSE;
     while (true) {
       pending.removeIf(this::isQueryable);
       if (pending.isEmpty()) {
@@ -86,7 +100,9 @@ final class SearchIndexes {
                 timeout);
         return false;
       }
-      pause();
+      pause(nextPause);
+      Duration doubled = nextPause.multipliedBy(2);
+      nextPause = doubled.compareTo(LONGEST_PAUSE) < 0 ? doubled : LONGEST_PAUSE;
     }
   }
 
@@ -127,8 +143,20 @@ final class SearchIndexes {
   }
 
   private boolean isQueryable(SearchIndex index) {
-    Optional<Document> current =
-        describe(mongoTemplate.getCollection(index.collection()), index.name());
+    Optional<Document> current;
+    try {
+      current = describe(mongoTemplate.getCollection(index.collection()), index.name());
+    } catch (MongoException failure) {
+      // Atlas Free a veces no alcanza el servicio que administra los índices de búsqueda.
+      logger
+          .atWarn()
+          .addKeyValue("searchIndex", index.name())
+          .log(
+              "No se pudo revisar el índice de búsqueda {}; se revisa de nuevo: {}",
+              index.name(),
+              reason(failure));
+      return false;
+    }
     if (current.isPresent() && FAILED.equals(current.get().getString("status"))) {
       throw new IllegalStateException(
           "El índice de búsqueda " + index.name() + " no se pudo construir.");
@@ -154,13 +182,33 @@ final class SearchIndexes {
     return Optional.ofNullable(collection.listSearchIndexes().name(name).first());
   }
 
-  private static void pause() {
+  /** El mensaje del servidor, sin la respuesta completa que el driver agrega al de la excepción. */
+  private static String reason(MongoException failure) {
+    return failure instanceof MongoCommandException command
+        ? command.getErrorMessage()
+        : failure.getMessage();
+  }
+
+  private void pause(Duration duration) {
     try {
-      Thread.sleep(POLL_INTERVAL);
+      pause.sleep(duration);
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException(
           "Se interrumpió la espera de los índices de búsqueda.", interrupted);
     }
+  }
+
+  /** La pausa entre dos revisiones de los índices; las pruebas la cambian para no esperar. */
+  @FunctionalInterface
+  interface Pause {
+
+    /**
+     * Espera sin hacer nada.
+     *
+     * @param duration cuánto esperar
+     * @throws InterruptedException si se interrumpe la espera
+     */
+    void sleep(Duration duration) throws InterruptedException;
   }
 }

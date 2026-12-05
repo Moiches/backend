@@ -1,6 +1,6 @@
 # Despliegue en AWS
 
-La demo en la nube corre en una EC2 con Docker Compose y Caddy, con Atlas Free como base ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)). El stack de CDK en Java de `infra/` crea la infraestructura ([ADR-0016](adr/0016-infraestructura-con-cdk-en-java.md)). Esta guía es para quien administra la cuenta de AWS: crea todo una vez y después cada merge a `main` despliega solo. Todo va en us-east-1.
+La demo en la nube corre en una EC2 con Docker Compose y Caddy, con Atlas Free como base ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)). El stack de CDK en Java de `infra/` crea la infraestructura ([ADR-0016](adr/0016-infraestructura-con-cdk-en-java.md)). Esta guía es para quien administra la cuenta de AWS: crea todo una vez y después cada merge a `main` despliega solo. Todo va en us-east-1. Los comandos de cada sección comparten variables, así que van en una misma terminal.
 
 ## Lo que hace falta
 
@@ -16,12 +16,13 @@ npm install -g aws-cdk
 
 ## 1. Atlas Free
 
-1. Crea un cluster Free (M0) en AWS, región us-east-1.
-2. En *Database Access*, crea dos usuarios con contraseñas largas y aleatorias:
-   - uno para la app, con `readWrite` solo sobre la base `customer_orders`;
+1. Crea un proyecto solo para la demo, como `customer-orders`. Atlas permite un cluster Free por proyecto, y los usuarios y el acceso de red valen para todo el proyecto.
+2. En ese proyecto, crea un cluster Free en AWS, región us-east-1, sin los datos de ejemplo. Si Atlas ofrece crear un usuario y agregar tu IP por ti, no lo aceptes: ese usuario tendría más permisos de los que necesita la app.
+3. En *Database & Network Access*, crea dos usuarios con *Autogenerate Secure Password*. Esas contraseñas no traen caracteres que haya que escapar en la cadena de conexión. Los permisos van en *Specific Privileges*, no en *Built-in Role*, cuyos roles valen para todas las bases:
+   - `customer-orders-app`, para la app, con `readWrite` solo sobre la base `customer_orders`;
    - otro para quien evalúa, con `read` sobre `customer_orders`. Se borra al terminar la evaluación.
-3. En *Network Access*, permite `0.0.0.0/0`. Es deuda aceptada en el ADR-0015.
-4. Copia la cadena de conexión `mongodb+srv://` del usuario de la app y agrégale la base antes del `?`: `...mongodb.net/customer_orders?retryWrites=true&w=majority`. Sin la base, la app escribiría en la base `test`.
+4. En *IP Access List*, permite `0.0.0.0/0`, sin marcar la entrada como temporal. Es deuda aceptada en el ADR-0015.
+5. En el cluster, *Connect* y *Drivers* dan la cadena de conexión. Cambia `<db_username>` y `<db_password>` por el usuario de la app y su contraseña, y agrega la base después de `.mongodb.net/`: `...mongodb.net/customer_orders?retryWrites=true&w=majority&appName=customer-orders`. Sin la base, la app escribiría en la base `test`.
 
 Lo primero que se prueba es el autocompletado de la búsqueda en Atlas Free. Levanta la app en local contra Atlas; la cadena se captura sin que quede en el historial de la terminal:
 
@@ -33,18 +34,45 @@ $env:MONGODB_URI = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString '
 $env:API_KEY = 'demo-api-key-local-only'
 ```
 
+Si Docker Compose ya ocupa el puerto 8080, la app usa otro:
+
+```powershell
+$env:PORT = '8081'
+```
+
 ```powershell
 ./mvnw spring-boot:run
 ```
 
-Al arrancar, la app sincroniza los pedidos y crea los índices de búsqueda. Después se prueban los casos de la [sección 6 del plan](plan.md#6-búsqueda-flexible) contra `http://localhost:8080`. Si el autocompletado no responde en Free, el respaldo es Atlas Flex.
+Al arrancar, la app sincroniza los pedidos y crea los índices de búsqueda. En Atlas Free los índices tardan unos segundos más en quedar listos, y la app espera hasta 2 minutos. Después se prueban los casos de la [sección 6 del plan](plan.md#6-búsqueda-flexible) contra la app en local. Si el autocompletado no responde en Free, el respaldo es Atlas Flex.
 
 ## 2. Alertas de AWS Budgets
 
-Antes de crear recursos, crea en la consola las dos alertas del [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md):
+Antes de crear recursos, crea las dos alertas del [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md). Van con la CLI por dos razones: la plantilla de gasto cero de la consola no dice si cuenta los créditos, y la consola solo ofrece valores de etiqueta que ya tienen costos, así que no puede filtrar por el stack antes de que exista.
 
-- una con la plantilla de gasto cero, contando los créditos: avisa en cuanto algo se vaya a cobrar a la tarjeta;
-- otra de 20 USD al mes sin contar los créditos: avisa si algo los gasta más rápido de lo previsto.
+Primero, en *Billing and Cost Management → Cost allocation tags*, activa la etiqueta `project`. El stack se la pone a todos sus recursos, y AWS tarda hasta 24 horas en empezar a usarla.
+
+```powershell
+$account = aws sts get-caller-identity --query Account --output text
+```
+
+```powershell
+$email = Read-Host 'Correo para las alertas'
+```
+
+La alerta de gasto cero abarca toda la cuenta y cuenta los créditos: avisa en cuanto algo se vaya a cobrar a la tarjeta, y no desde el primer día por la IPv4.
+
+```powershell
+aws budgets create-budget --account-id $account --budget 'BudgetName=cuenta-gasto-cero,BudgetType=COST,TimeUnit=MONTHLY,BudgetLimit={Amount=1,Unit=USD},CostTypes={IncludeCredit=true}' --notifications-with-subscribers "Notification={NotificationType=ACTUAL,ComparisonOperator=GREATER_THAN,Threshold=0.01,ThresholdType=ABSOLUTE_VALUE},Subscribers=[{SubscriptionType=EMAIL,Address=$email}]"
+```
+
+La de 20 USD al mes solo suma los recursos con `project=customer-orders` y no cuenta los créditos: avisa si algo los gasta más rápido de lo previsto. Las comillas simples de `--budget` importan, porque con dobles PowerShell borraría `$customer` del filtro.
+
+```powershell
+aws budgets create-budget --account-id $account --budget 'BudgetName=customer-orders-mensual,BudgetType=COST,TimeUnit=MONTHLY,BudgetLimit={Amount=20,Unit=USD},CostTypes={IncludeCredit=false},CostFilters={TagKeyValue=[user:project$customer-orders]}' --notifications-with-subscribers "Notification={NotificationType=ACTUAL,ComparisonOperator=GREATER_THAN,Threshold=100,ThresholdType=PERCENTAGE},Subscribers=[{SubscriptionType=EMAIL,Address=$email}]"
+```
+
+Con la CLI, AWS no manda el correo de verificación, y sin verificar no llegan las alertas. En *Budgets*, abre una de las dos alertas y elige *Send Notification* junto a la dirección, que aparece como *Inactive*. El correo llega desde una dirección `@aws.com`; su enlace vale 12 horas y se abre con la sesión de la cuenta iniciada. Con una verificación basta para las dos alertas.
 
 ## 3. Los secretos en Parameter Store
 
@@ -108,6 +136,7 @@ CDK muestra los cambios de IAM y del grupo de seguridad y pide confirmarlos. El 
 Opciones de `cdk deploy`:
 
 - Si la cuenta todavía no tiene el proveedor OIDC de GitHub, agrega `-c githubOidcProviderExists=false` y el stack lo crea.
+- El rol de GitHub Actions solo acepta los tokens de `main` de este repo. `cdk.json` guarda en `githubSubjectPrefix` el prefijo del `sub` con que GitHub los firma: los repos creados desde el 15 de julio de 2026 usan el formato inmutable, con los IDs de la cuenta y del repo. Desde otro repo, como un fork, cámbialo por el que da `gh api repos/OWNER/REPO/actions/oidc/customization/sub --jq .sub_claim_prefix`.
 - Con un dominio propio, agrega `-c domain=pedidos.example.com` y crea un registro A hacia `PublicIp`. Sin él, la URL usa sslip.io: `3.8.1.2` da `3-8-1-2.sslip.io`.
 - En Linux o macOS, agrega `--app "../mvnw -q compile exec:java"`; `cdk.json` llama al wrapper de Windows.
 
@@ -171,7 +200,7 @@ aws ssm send-command --region us-east-1 --document-name customer-orders-deploy -
 ```
 
 - **Cambios en `infra/`:** el workflow Infra prueba el stack y los archivos de la instancia en cada PR, pero no despliega. Se aplican con `cdk deploy`. Un cambio en `compose.yaml`, el `Caddyfile` o `deploy.sh` llega a la instancia en el siguiente despliegue. Un cambio en `bootstrap.sh` reemplaza la instancia, y la nueva queda vacía hasta que corre `gh workflow run`.
-- **Si un despliegue falla:** el log del job muestra la salida del documento, pero no los logs de la app, porque el repo es público. Esos se ven en la instancia, con Session Manager.
+- **Si un despliegue falla:** el log del job muestra la salida del documento, pero no los logs de la app, porque el repo es público. Esos se ven en la instancia, con Session Manager. Si falla al tomar el rol, con `Not authorized to perform sts:AssumeRoleWithWebIdentity`, el `githubSubjectPrefix` de `cdk.json` no coincide con el del repo.
 
 ## Al terminar la evaluación
 

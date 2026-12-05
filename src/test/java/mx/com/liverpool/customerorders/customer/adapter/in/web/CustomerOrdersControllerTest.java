@@ -43,10 +43,8 @@ class CustomerOrdersControllerTest {
 
   @BeforeEach
   void startWithTwoCustomersAndTheOrdersOfTheOrderSystem() {
-    customers.clear();
     customers.add(maria());
     customers.add(jorge());
-    orders.clear();
     orders.replaceAll(List.of(withDetail(), withoutDetail(), singleItem(), physicalStore()));
   }
 

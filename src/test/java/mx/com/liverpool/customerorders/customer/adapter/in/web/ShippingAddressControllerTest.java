@@ -81,7 +81,6 @@ class ShippingAddressControllerTest {
 
   @BeforeEach
   void startWithMariaWithoutAddresses() {
-    repository.clear();
     customers.register(MARIA, mariaData());
   }
 
