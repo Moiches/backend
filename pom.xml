@@ -26,7 +26,7 @@
     <openapi-generator.version>7.28.0</openapi-generator.version>
     <archunit.version>1.5.1</archunit.version>
     <!-- La línea 2.x es la de Spring 6; la 3.x ya es para Spring 7 -->
-    <swagger-request-validator.version>2.46.1</swagger-request-validator.version>
+    <swagger-request-validator.version>3.0.0</swagger-request-validator.version>
     <resilience4j.version>2.4.0</resilience4j.version>
     <shedlock.version>7.12.0</shedlock.version>
     <wiremock.version>3.13.2</wiremock.version>
