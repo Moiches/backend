@@ -2,7 +2,7 @@
 
 Este documento cierra la planeación del examen técnico backend: qué solución recomiendo a largo plazo, cómo se cubre cada requisito y en qué orden se construye. Las decisiones salieron de tres rondas de preguntas y viven en los [ADRs](adr/) y en el [glosario](../GLOSSARY.md); aquí solo se resumen y se enlazan.
 
-**Estado al 4 de diciembre de 2026:** Fases 1 a 3 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 4 en revisión: la copia de pedidos se sincroniza al arrancar, cada 5 minutos y con `POST /api/v1/sync`, y tras sincronizar el cliente `75c97531-abf5-4524-8107-90aa48d08efc` muestra sus 3 pedidos. De la Fase 0 siguen pendientes la cuenta de Atlas y, en la de AWS, revisar los créditos y crear las alertas de Budgets.
+**Estado al 4 de diciembre de 2026:** Fases 1 a 4 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 5 en revisión: tras cada sincronización, Búsqueda reconstruye su proyección, y los 15 casos de §6 responden lo esperado y en orden contra atlas-local. De la Fase 0 siguen pendientes la cuenta de Atlas y, en la de AWS, revisar los créditos y crear las alertas de Budgets.
 
 ## 1. La solución recomendada a largo plazo
 
@@ -184,7 +184,7 @@ El contrato completo vive en [`openapi.yaml`](../src/main/resources/static/opena
 ## 6. Búsqueda flexible
 
 - **Normalización** ([ADR-0010](adr/0010-normalizacion-del-texto-en-el-dominio.md)): una función pura del dominio pasa a minúsculas, quita acentos, apóstrofos y ´, convierte los demás signos en espacio y deja un solo espacio entre palabras. Se aplica igual a los datos y a la consulta.
-- **Campos derivados:** cada texto buscable guarda su versión normalizada, para autocompletar por palabra (`edgeGram`) y para fuzzy, y una versión compacta sin espacios, para autocompletar con `nGram`.
+- **Campos derivados:** cada texto buscable guarda su versión normalizada, para autocompletar por palabra (`edgeGram`) y para fuzzy, y una versión compacta sin espacios guardada entera: si es igual a la consulta compacta, la coincidencia es exacta, y si empieza con ella, es de prefijo (`wildcard`). El número de pedido, sin espacios ni guiones, y la fecha, en sus dos formatos, también se guardan enteros.
 - **Estrategias por campo** ([ADR-0011](adr/0011-tolerancia-a-errores-solo-en-texto-libre.md)):
 
 | Campo | Estrategias |
@@ -194,14 +194,16 @@ El contrato completo vive en [`openapi.yaml`](../src/main/resources/static/opena
 | Tienda (`storeName`) | Prefijo por palabra, prefijo en el texto compacto y fuzzy de 1 error con la primera letra fija |
 | Nombre del artículo (`displayName`) | Las mismas que la tienda |
 
-- **Combinación:** si llegan varios parámetros, deben cumplirse todos; dentro de cada uno basta con una estrategia. Primero van las coincidencias exactas, luego las de prefijo y al final las fuzzy; los empates se ordenan por número de pedido.
-- **Índices:** `orders_search` sobre `search_orders` e `items_search` sobre `search_items`, 2 de los 3 que permite Atlas Free. Las definiciones viven en JSON versionado; la app las crea al arrancar y espera a que estén consultables.
+- **Combinación:** si llegan varios parámetros, deben cumplirse todos; dentro de cada uno basta con una estrategia. Cada parámetro suma un puntaje fijo según cómo coincidió: 100 si es exacta, 10 si es de prefijo y 1 si es aproximada. Así salen primero las coincidencias exactas, luego las de prefijo y al final las aproximadas; los empates se ordenan por número de pedido como texto y, entre artículos del mismo pedido, por código de artículo.
+- **Índices:** `orders_search` sobre `search_orders` e `items_search` sobre `search_items`, 2 de los 3 que permite Atlas Free. Las definiciones viven en JSON versionado; la app las crea al arrancar, las actualiza si su definición cambió y espera a que estén consultables.
+- **Proyección** ([ADR-0014](adr/0014-busqueda-con-proyeccion-propia.md)): tras cada sincronización, Búsqueda pide los pedidos a Pedidos, escribe solo los documentos que cambiaron y borra los que ya no están. Los artículos sin detalle no entran, porque no tienen nombre.
+- **Métricas:** el timer `search.queries` mide cada búsqueda por tipo (`orders` o `items`) y por resultado (`results`, `empty` o `failure`).
 
-Casos de aceptación con los datos reales del sistema de pedidos. Son las pruebas de integración de la búsqueda y, a la vez, el guion de la demo:
+Casos de aceptación con los datos reales del sistema de pedidos, con el resultado esperado en el orden en que sale. Son las pruebas de integración de la búsqueda (`SearchIT`) y, a la vez, el guion de la demo:
 
 | Búsqueda | Resultado esperado | Qué demuestra |
 |---|---|---|
-| `displayName=levis` | Pantalón Levi´s y Playera cabellero Levi´s | El ´ no parte la palabra |
+| `displayName=levis` | Playera cabellero Levi´s y Pantalón Levi´s | El ´ no parte la palabra |
 | `displayName=playstation` | Play Station 5 | Texto compacto |
 | `displayName=caballero` | Playera cabellero Levi´s | Fuzzy de 1 error |
 | `displayName=celular` | Celula iPhone 14 | Fuzzy de 1 error |
@@ -209,12 +211,12 @@ Casos de aceptación con los datos reales del sistema de pedidos. Son las prueba
 | `displayName=pantalon,` | Pantalón Levi´s | Acentos y comas |
 | `storeName=angelopolis` | 20251208711600070401 | Acentos |
 | `storeName=santa fe` | 3010091676 y 30100916760987 | Mayúsculas y doble espacio |
-| `storeName=monterey` | 632005897 y 301009163489 | Fuzzy en la tienda |
+| `storeName=monterey` | 301009163489 y 632005897 | Fuzzy en la tienda |
 | `storeName=monterrey` y `orderStatus=2025-12` | Solo 301009163489 | Los filtros se combinan |
 | `orderRef=3010091676` | 3010091676 primero, luego 30100916760987 | Exacta antes que prefijo |
 | `orderRef=2025120871170` | Solo 20251208711700070401 | Sin fuzzy en el número de pedido |
 | `orderStatus=2025-12` | Los 5 pedidos de diciembre de 2025 | Prefijo ISO |
-| `orderStatus=06/12` | 3010091676, 30100916760987 y 301009163489 | Prefijo dd/mm |
+| `orderStatus=06/12` | 301009163489, 3010091676 y 30100916760987 | Prefijo dd/mm |
 | `orderStatus=2025-12-07` | Ninguno | Sin fuzzy en fechas |
 
 ## 7. Calidad y flujo de trabajo
