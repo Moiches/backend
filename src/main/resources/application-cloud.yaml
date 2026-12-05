@@ -1,5 +1,6 @@
 # Perfil de la demo en la nube (ADR-0015): la app corre en la EC2 detrás de Caddy y los datos
-# viven en Atlas. Lo activa SPRING_PROFILES_ACTIVE=cloud en el Compose de la instancia.
+# viven en Atlas. Lo activa SPRING_PROFILES_ACTIVE=cloud en el Compose de la instancia, y con él
+# el perfil demo, que siembra los clientes de prueba (grupo de perfiles en application.yaml).
 spring:
   data:
     mongodb:

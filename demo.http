@@ -1,0 +1,194 @@
+# Recorrido de la demo: clientes, pedidos, sincronización y búsqueda flexible.
+#
+# Se abre con el cliente HTTP de IntelliJ IDEA o con la extensión REST Client de VS Code. Cada
+# título dice qué debe responder la petición. Córrelas en orden: la última borra a María para
+# repetir el recorrido.
+#
+# Apunta a la app local (docker compose up --build) con la clave de demo de .env.example. Para la
+# nube, cambia @baseUrl por https://32-198-220-99.sslip.io y @apiKey por la clave del mensaje de
+# entrega, sin guardarla en el repo.
+#
+# La app arranca con 6 clientes de prueba (perfil demo). María no está entre ellos, para darla de
+# alta aquí y ver que nace con sus pedidos.
+
+@baseUrl = http://localhost:8080
+@apiKey = demo-api-key-local-only
+@userId = 75c97531-abf5-4524-8107-90aa48d08efc
+
+### Salud: 200 sin API key
+GET {{baseUrl}}/actuator/health
+
+### Sin API key: 401 con Problem Details
+GET {{baseUrl}}/api/v1/customers
+
+### Alta de María: 201 con ETag "0", y orders ya trae sus 3 pedidos
+POST {{baseUrl}}/api/v1/customers
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "userId": "{{userId}}",
+  "firstName": "María",
+  "paternalLastName": "Hernández",
+  "maternalLastName": "López",
+  "email": "maria.hernandez@example.com"
+}
+
+### El mismo userId otra vez: 409
+POST {{baseUrl}}/api/v1/customers
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "userId": "{{userId}}",
+  "firstName": "María",
+  "paternalLastName": "Hernández",
+  "email": "otro.correo@example.com"
+}
+
+### Datos inválidos: 400 con userId, firstName y email en invalidFields
+POST {{baseUrl}}/api/v1/customers
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "userId": "maría lópez",
+  "firstName": " ",
+  "paternalLastName": "Hernández",
+  "email": "no-es-un-correo"
+}
+
+### María: 200 con su ETag
+GET {{baseUrl}}/api/v1/customers/{{userId}}
+X-API-Key: {{apiKey}}
+
+### Clientes por página, ordenados por userId: los 6 de prueba y María
+GET {{baseUrl}}/api/v1/customers?page=0&size=20
+X-API-Key: {{apiKey}}
+
+### Cambio con el ETag que dio el alta: 200 con ETag "1"
+PUT {{baseUrl}}/api/v1/customers/{{userId}}
+X-API-Key: {{apiKey}}
+If-Match: "0"
+Content-Type: application/json
+
+{
+  "firstName": "María",
+  "paternalLastName": "Hernández",
+  "maternalLastName": "López",
+  "email": "maria.hernandez.lopez@example.com"
+}
+
+### El mismo cambio con el ETag viejo: 412, porque María ya cambió
+PUT {{baseUrl}}/api/v1/customers/{{userId}}
+X-API-Key: {{apiKey}}
+If-Match: "0"
+Content-Type: application/json
+
+{
+  "firstName": "María",
+  "paternalLastName": "Hernández",
+  "maternalLastName": "López",
+  "email": "maria.hernandez.lopez@example.com"
+}
+
+### Dirección de envío: 201, y la primera queda como predeterminada
+POST {{baseUrl}}/api/v1/customers/{{userId}}/addresses
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "street": "Calle Durazno",
+  "exteriorNumber": "27",
+  "interiorNumber": "3",
+  "neighborhood": "Las Águilas",
+  "postalCode": "01710",
+  "municipality": "Álvaro Obregón",
+  "city": "Ciudad de México",
+  "state": "Ciudad de México",
+  "references": "Portón negro junto a la papelería"
+}
+
+### Direcciones de María
+GET {{baseUrl}}/api/v1/customers/{{userId}}/addresses
+X-API-Key: {{apiKey}}
+
+### Pedidos de María: 3010091676, 30100916760987 y 632005897, con sus artículos
+GET {{baseUrl}}/api/v1/customers/{{userId}}/orders
+X-API-Key: {{apiKey}}
+
+### Pedido con un artículo que no existe en /items: detailAvailable en false
+GET {{baseUrl}}/api/v1/orders/632005897
+X-API-Key: {{apiKey}}
+
+### Sincronización a demanda: 200 con los pedidos recibidos y lo que cambió
+POST {{baseUrl}}/api/v1/sync
+X-API-Key: {{apiKey}}
+
+### Artículos con levis: Playera cabellero Levi´s y Pantalón Levi´s (el ´ no parte la palabra)
+GET {{baseUrl}}/api/v1/items/search?displayName=levis
+X-API-Key: {{apiKey}}
+
+### Artículos con playstation: Play Station 5 (texto compacto)
+GET {{baseUrl}}/api/v1/items/search?displayName=playstation
+X-API-Key: {{apiKey}}
+
+### Artículos con caballero: Playera cabellero Levi´s (un error de ortografía)
+GET {{baseUrl}}/api/v1/items/search?displayName=caballero
+X-API-Key: {{apiKey}}
+
+### Artículos con celular: Celula iPhone 14 (un error de ortografía)
+GET {{baseUrl}}/api/v1/items/search?displayName=celular
+X-API-Key: {{apiKey}}
+
+### Artículos con breath: Zelda: Breathe of the Wild (prefijo por palabra)
+GET {{baseUrl}}/api/v1/items/search?displayName=breath
+X-API-Key: {{apiKey}}
+
+### Artículos con «pantalon,»: Pantalón Levi´s (acentos y comas)
+GET {{baseUrl}}/api/v1/items/search?displayName=pantalon%2C
+X-API-Key: {{apiKey}}
+
+### Pedidos de la tienda angelopolis: 20251208711600070401 (acentos)
+GET {{baseUrl}}/api/v1/orders/search?storeName=angelopolis
+X-API-Key: {{apiKey}}
+
+### Pedidos de la tienda «santa fe»: 3010091676 y 30100916760987 (mayúsculas y doble espacio)
+GET {{baseUrl}}/api/v1/orders/search?storeName=santa%20fe
+X-API-Key: {{apiKey}}
+
+### Pedidos de la tienda monterey: 301009163489 y 632005897 (un error de ortografía)
+GET {{baseUrl}}/api/v1/orders/search?storeName=monterey
+X-API-Key: {{apiKey}}
+
+### Tienda monterrey y entrega en 2025-12: solo 301009163489 (los filtros se combinan)
+GET {{baseUrl}}/api/v1/orders/search?storeName=monterrey&orderStatus=2025-12
+X-API-Key: {{apiKey}}
+
+### Número 3010091676: primero 3010091676, luego 30100916760987 (exacta antes que prefijo)
+GET {{baseUrl}}/api/v1/orders/search?orderRef=3010091676
+X-API-Key: {{apiKey}}
+
+### Número 2025120871170: solo 20251208711700070401 (sin tolerancia a errores en el número)
+GET {{baseUrl}}/api/v1/orders/search?orderRef=2025120871170
+X-API-Key: {{apiKey}}
+
+### Entrega en 2025-12: los 5 pedidos de diciembre de 2025 (prefijo ISO)
+GET {{baseUrl}}/api/v1/orders/search?orderStatus=2025-12
+X-API-Key: {{apiKey}}
+
+### Entrega en 06/12: 301009163489, 3010091676 y 30100916760987 (prefijo dd/mm)
+GET {{baseUrl}}/api/v1/orders/search?orderStatus=06%2F12
+X-API-Key: {{apiKey}}
+
+### Entrega en 2025-12-07: ningún pedido (sin tolerancia a errores en las fechas)
+GET {{baseUrl}}/api/v1/orders/search?orderStatus=2025-12-07
+X-API-Key: {{apiKey}}
+
+### Texto de un solo carácter: 400
+GET {{baseUrl}}/api/v1/orders/search?storeName=a
+X-API-Key: {{apiKey}}
+
+### Limpieza: borra a María y sus direcciones para repetir el recorrido (204)
+DELETE {{baseUrl}}/api/v1/customers/{{userId}}
+X-API-Key: {{apiKey}}

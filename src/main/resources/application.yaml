@@ -3,6 +3,10 @@
 spring:
   application:
     name: customer-orders
+  profiles:
+    group:
+      # La demo en la nube también siembra los clientes de prueba del perfil demo.
+      cloud: demo
   autoconfigure:
     # La autenticación es por API key; el usuario en memoria de Spring Boot sobra.
     exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
