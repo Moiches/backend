@@ -1,0 +1,53 @@
+# La app en la instancia, con Caddy delante para el HTTPS. El documento de despliegue escribe este
+# archivo en /opt/customer-orders junto con .env (imagen y nombre del sitio) y secrets.env.
+name: customer-orders
+
+x-logging: &logging
+  # La rotación de Docker: los logs se quedan en la instancia y no llenan el disco.
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  app:
+    image: ${APP_IMAGE:?Falta la imagen de la app}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: cloud
+    env_file:
+      # MONGODB_URI y API_KEY, tal cual: sin interpolar los $ que pueda traer una contraseña.
+      - path: secrets.env
+        format: raw
+    # La JVM toma el 75 % del límite para el heap. Con Caddy y el sistema, cabe en los 2 GB.
+    mem_limit: 1200m
+    # El apagado ordenado de Spring Boot espera hasta 30 s a las solicitudes en curso.
+    stop_grace_period: 40s
+    ports:
+      # Solo para que el despliegue revise la salud desde la instancia; desde fuera se entra
+      # por Caddy.
+      - "127.0.0.1:8080:8080"
+    logging: *logging
+
+  caddy:
+    # La copia de la imagen oficial en ECR Public, sin el límite de descargas de Docker Hub.
+    image: public.ecr.aws/docker/library/caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Falta el nombre del sitio}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Los certificados sobreviven a cada despliegue, sin pedirlos de nuevo a Let's Encrypt.
+      - caddy-data:/data
+      - caddy-config:/config
+    mem_limit: 128m
+    logging: *logging
+
+volumes:
+  caddy-data:
+  caddy-config:

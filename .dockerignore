@@ -6,5 +6,6 @@
 .vscode
 *.iml
 docs
+infra
 target
 .env
