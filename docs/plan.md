@@ -22,6 +22,7 @@ Lo que se construye para el examen es esa misma arquitectura. Entre el examen y 
 | Autenticación | API key en `X-API-Key` | OAuth2 Resource Server con JWT del proveedor de identidad corporativo, detrás de un API gateway con rate limiting |
 | Base de datos | Atlas Free con acceso abierto por IP | Cluster dedicado con red privada, respaldos continuos y restauración a un punto en el tiempo |
 | Cómputo | Una EC2 t4g.small con Docker Compose | Amazon ECS en Fargate con varias tareas detrás de un balanceador, o EKS si la empresa ya opera Kubernetes |
+| Infraestructura | Un stack de CDK en Java que quien administra la cuenta despliega desde su máquina | El mismo código de CDK, desplegado por un pipeline que muestra el `cdk diff` en cada PR |
 | Stack | Java 21 y Spring Boot 3.5 | Java 25 y Spring Boot 4 |
 | Observabilidad | Actuator, Prometheus y logs ECS | Además, trazas OTLP, SLOs y alertas por retraso de la sincronización |
 
@@ -46,7 +47,7 @@ Lo que se construye para el examen es esa misma arquitectura. Entre el examen y 
 | No se admite el patrón MVC | Arquitectura hexagonal verificada por ArchUnit | [ADR-0002](adr/0002-monolito-modular-hexagonal.md), [ADR-0003](adr/0003-no-mvc-es-patron-no-libreria.md) |
 | Buenas prácticas, patrones y arquitectura avanzada (puntos extra) | Puertos y adaptadores, capa anticorrupción, proyecciones, eventos entre módulos y patrones de resiliencia | §4 |
 | Checkstyle | Reglas de Google que rompen el build | §7 |
-| Despliegue en la nube (puntos extra) | EC2 en AWS con Docker y Atlas Free | §9, [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md) |
+| Despliegue en la nube (puntos extra) | EC2 en AWS con Docker, creada con CDK en Java, y Atlas Free | §9, [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md), [ADR-0016](adr/0016-infraestructura-con-cdk-en-java.md) |
 
 ## 3. Decisiones registradas
 
@@ -65,6 +66,7 @@ Lo que se construye para el examen es esa misma arquitectura. Entre el examen y 
 - [ADR-0013](adr/0013-cloud-run-y-atlas-free.md): la demo en la nube corría en Cloud Run con Atlas Free; lo reemplaza el ADR-0015.
 - [ADR-0014](adr/0014-busqueda-con-proyeccion-propia.md): Búsqueda guarda su propia copia de pedidos y artículos.
 - [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md): la demo en la nube corre en AWS, en una EC2 con Docker y Atlas Free.
+- [ADR-0016](adr/0016-infraestructura-con-cdk-en-java.md): la infraestructura de AWS se crea con CDK en Java.
 
 Convenciones sin ADR: el código va en inglés y la documentación y el Javadoc en español; el build es Maven con Checkstyle y JaCoCo.
 
@@ -325,16 +327,20 @@ Según [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md):
   - otro de solo lectura para quien evalúa, que se borra al terminar la evaluación;
   - lista de acceso 0.0.0.0/0, como deuda aceptada, para que quien evalúa se conecte desde cualquier IP.
 - **Lo primero que se prueba:** que el autocompletado responda en Atlas Free. Si no, el respaldo es Atlas Flex, de 8 a 30 USD al mes.
-- **AWS**, en us-east-1 y dentro de la capa gratuita:
-  - antes que nada, dos alertas de AWS Budgets que crea quien administra la cuenta: una de gasto cero, que cuenta los créditos, y otra de 20 USD al mes sin contarlos;
+- **AWS**, en us-east-1 y dentro de la capa gratuita. Antes que nada, quien administra la cuenta hace tres pasos a mano:
+  - las dos alertas de AWS Budgets: una de gasto cero, que cuenta los créditos, y otra de 20 USD al mes sin contarlos;
+  - `MONGODB_URI` y la API key en Parameter Store como SecureString, con la CLI, porque CloudFormation no los crea;
+  - `cdk bootstrap` en us-east-1, una sola vez.
+- **El stack de CDK en Java**, en `infra/`, crea lo demás ([ADR-0016](adr/0016-infraestructura-con-cdk-en-java.md)):
   - ECR Public para la imagen, que guarda hasta 50 GB sin costo;
-  - Parameter Store con `MONGODB_URI` y la API key como SecureString;
-  - una EC2 t4g.small en el modo estándar de CPU, con Amazon Linux 2023, Docker Compose, un disco gp3 de 8 GB, una Elastic IP y un grupo de seguridad que solo abre los puertos 80 y 443;
+  - una EC2 t4g.small en la VPC por omisión y en el modo estándar de CPU, con Amazon Linux 2023, Docker Compose, un disco gp3 de 8 GB, una Elastic IP y un grupo de seguridad que solo abre los puertos 80 y 443;
+  - un rol para la instancia que solo lee esos parámetros y permite entrar con Session Manager, sin SSH; la imagen pública se descarga sin credenciales;
+  - el proveedor OIDC de GitHub, si la cuenta no lo tiene, y un rol de IAM para que GitHub Actions publique la imagen para ARM en ECR Public y despliegue con Run Command, sin llaves guardadas ni permisos sobre la infraestructura.
+- **En la instancia:**
   - la app con el perfil `cloud` y un límite de memoria, para que la JVM deje espacio a Caddy y al sistema en los 2 GB;
   - Caddy, con un certificado de Let's Encrypt para un nombre que apunte a la Elastic IP: un dominio propio o uno de sslip.io;
-  - los logs en la instancia, con la rotación de Docker;
-  - un rol para la instancia que solo lee esos parámetros y permite entrar con Session Manager, sin SSH; la imagen pública se descarga sin credenciales;
-  - un proveedor OIDC y un rol de IAM, para que GitHub Actions publique la imagen para ARM en ECR Public y despliegue con Run Command, sin llaves guardadas.
+  - los logs, con la rotación de Docker.
+- **Al terminar la evaluación:** `cdk destroy`; después se borran el stack `CDKToolkit`, su bucket y los dos parámetros.
 
 ## 10. Entregables
 
@@ -357,7 +363,7 @@ Según [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md):
 
 ## 11. Fases de implementación
 
-Las estimaciones son orientativas, en días de trabajo enfocado: unos 9.5 en total. Cada fase cierra con CI en verde y con sus capturas.
+Las estimaciones son orientativas, en días de trabajo enfocado: unos 10 en total. Cada fase cierra con CI en verde y con sus capturas.
 
 ### Fase 0. Entorno y repositorio (medio día)
 
@@ -400,11 +406,13 @@ Las estimaciones son orientativas, en días de trabajo enfocado: unos 9.5 en tot
 - Endpoints de búsqueda y sus métricas.
 - **Listo cuando** todos los casos de §6 pasan contra atlas-local.
 
-### Fase 6. Nube (1 día)
+### Fase 6. Nube (1.5 días)
 
 - Atlas Free y prueba de autocompletado.
-- AWS completo (§9) y despliegue desde GitHub Actions.
-- **Listo cuando** un merge a `main` despliega solo, la instancia sincroniza cada 5 minutos y la URL pública responde por HTTPS con la API key.
+- En la máquina de quien despliega: la CLI de AWS, Node.js 22 o posterior y la CLI de CDK.
+- Los dos parámetros en Parameter Store, `cdk bootstrap` y el stack de CDK en `infra/`, con sus pruebas en un job aparte de CI (§9, [ADR-0016](adr/0016-infraestructura-con-cdk-en-java.md)).
+- Despliegue desde GitHub Actions.
+- **Listo cuando** `cdk deploy` crea el stack desde cero, un merge a `main` despliega solo, la instancia sincroniza cada 5 minutos y la URL pública responde por HTTPS con la API key.
 
 ### Fase 7. Entregables (1 día)
 
@@ -433,7 +441,7 @@ Lo que el examen exige no se recorta: las actividades 1 a 4, Checkstyle, Javadoc
 | Boot 3.5 ya no recibe parches gratuitos | Dependabot, y la migración a Boot 4 encabeza el camino a producción (§13) |
 | El índice de búsqueda tarda segundos en ponerse al día | Las pruebas esperan a que esté consultable; está documentado en ADR-0007 y ADR-0014 |
 | Los créditos de AWS se acaban o caducan, o el plan gratuito suspende la cuenta durante la evaluación | Pasar la cuenta al plan de pago antes de entregar, que sigue usando los créditos, y la alerta de gasto cero de AWS Budgets |
-| Algo fuera de la capa gratuita gasta los créditos, como un balanceador o un NAT Gateway olvidados | La alerta de 20 USD al mes, y borrar todo al terminar la evaluación, incluida la Elastic IP |
+| Algo fuera de la capa gratuita gasta los créditos, como un balanceador o un NAT Gateway olvidados | Las pruebas del stack de CDK fallan si aparece alguno. Además, la alerta de 20 USD al mes y `cdk destroy` al terminar la evaluación, que también libera la Elastic IP |
 | Let's Encrypt no emite el certificado para el nombre de sslip.io | Un dominio propio que apunte a la Elastic IP |
 | La instancia se queda sin memoria: la JVM, Caddy y el sistema comparten 2 GB | Límite de memoria al contenedor de la app y reinicio automático de Docker |
 | Quien evalúa no encuentra la API key | README, mensaje de entrega y el botón *Authorize* de Swagger UI |
@@ -476,5 +484,5 @@ Lo que la investigación de los últimos 30 días y la verificación aportaron a
 - Atlas Free admite MongoDB Search con hasta 3 índices y definiciones de hasta 3 KB.
 - AWS App Runner dejó de aceptar clientes nuevos el 30 de abril de 2026. Su reemplazo, ECS Express Mode, no escala a cero, así que para la demo sale más barata una EC2 ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)).
 - Hasta el 31 de diciembre de 2026, AWS regala a todas las cuentas 750 horas al mes de t4g.small; desde el 1 de enero de 2027 se cobra a precio normal. Las cuentas abiertas desde el 15 de julio de 2025 reciben créditos que, según los términos del programa, caducan a los 12 meses, y su plan gratuito termina a los 6 meses o al agotarlos.
-- Casi toda la demo usa servicios que AWS no cobra nunca: IAM, Run Command, Session Manager, Parameter Store, ECR Public y Budgets. Solo la IPv4 pública y el disco gastan créditos desde el primer día ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)).
+- Casi toda la demo usa servicios que AWS no cobra nunca: IAM, CloudFormation, Run Command, Session Manager, Parameter Store, ECR Public y Budgets. Solo la IPv4 pública, el disco y el bucket del bootstrap de CDK gastan créditos desde el primer día ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md), [ADR-0016](adr/0016-infraestructura-con-cdk-en-java.md)).
 - Docker Desktop solo soporta versiones de Windows dentro del ciclo de servicio de Microsoft.
