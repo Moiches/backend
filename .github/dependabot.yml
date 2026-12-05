@@ -19,6 +19,34 @@ updates:
           - org.jacoco:*
           - com.puppycrawl.tools:*
 
+  # El stack de CDK. aws-cdk-lib sale cada semana: CDK y constructs van en un solo PR.
+  - package-ecosystem: maven
+    directory: /infra
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      cdk:
+        patterns:
+          - software.amazon.awscdk:*
+          - software.constructs:*
+      infra-maven-plugins:
+        patterns:
+          - org.apache.maven.plugins:*
+          - org.codehaus.mojo:*
+          - com.puppycrawl.tools:*
+
+  # Caddy en el Compose de la instancia; la imagen de la app la fija cada despliegue.
+  - package-ecosystem: docker-compose
+    directory: /infra/src/main/resources/instance
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

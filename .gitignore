@@ -4,6 +4,10 @@ target/
 # Variables de entorno locales (la plantilla .env.example sí se versiona)
 .env
 
+# CDK: lo sintetizado y las búsquedas en la cuenta, que llevan su ID y no se versionan
+infra/cdk.out/
+infra/cdk.context.json
+
 # IDEs
 .idea/
 *.iml

@@ -32,9 +32,20 @@ Las pruebas de integración usan Testcontainers y sí necesitan Docker:
 ./mvnw verify
 ```
 
+## En la nube
+
+La demo corre en AWS, en una EC2 con Docker Compose y Caddy para el HTTPS, con la base en Atlas Free ([ADR-0015](docs/adr/0015-ec2-con-docker-y-atlas-free.md)). El stack de CDK en Java de `infra/` crea la infraestructura ([ADR-0016](docs/adr/0016-infraestructura-con-cdk-en-java.md)). Cada merge a `main` publica la imagen y la despliega desde GitHub Actions. La [guía de despliegue](docs/despliegue.md) explica cómo crear todo, operarlo y borrarlo al terminar.
+
+Las pruebas del stack corren sin credenciales de AWS, pero necesitan Node.js 22 o posterior:
+
+```powershell
+./mvnw -f infra/pom.xml verify
+```
+
 ## Documentación
 
 - [Plan del reto](docs/plan.md): solución propuesta, cobertura del examen, fases y riesgos.
 - [Contrato del API](src/main/resources/static/openapi.yaml): OpenAPI 3.0.3, escrito antes que el código, con ejemplos de los datos reales. De él se generan las interfaces del adaptador REST.
 - [Glosario](GLOSSARY.md): el lenguaje del dominio.
 - [Decisiones de arquitectura](docs/adr/): un ADR por decisión.
+- [Despliegue en AWS](docs/despliegue.md): la infraestructura paso a paso, la operación y el borrado.

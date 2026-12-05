@@ -1,17 +1,22 @@
 # Integración continua: compila, prueba y revisa la calidad en cada PR y en cada push a main.
+# En main, además, publica la imagen y la despliega en AWS (ADR-0015 y ADR-0016).
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+  # Para desplegar otra vez sin un commit, por ejemplo después de que cdk deploy reemplace la
+  # instancia.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # En main no se cancela: un despliegue cortado a medias deja de seguirse.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -49,3 +54,139 @@ jobs:
             target/checkstyle-result.xml
           retention-days: 7
           if-no-files-found: ignore
+
+  # Sin la infraestructura creada (docs/despliegue.md) no hay a dónde desplegar: el despliegue se
+  # salta con un aviso en vez de fallar.
+  deploy-config:
+    name: Revisar la configuración del despliegue
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - name: Buscar el secreto AWS_DEPLOY_ROLE_ARN
+        id: check
+        env:
+          ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ -n "$ROLE_ARN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Sin despliegue::Falta el secreto AWS_DEPLOY_ROLE_ARN (docs/despliegue.md)"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    name: Despliegue en AWS
+    needs: [build, deploy-config]
+    if: needs.deploy-config.outputs.configured == 'true'
+    # La instancia es Graviton: la imagen arm64 se construye nativa, sin emular.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      # Sin llaves de acceso: GitHub firma un token OIDC y AWS lo cambia por el rol del stack, que
+      # solo acepta workflows de main y solo publica la imagen y corre el documento de despliegue.
+      - name: Tomar el rol de despliegue
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          # El repositorio es público y sus logs también.
+          mask-aws-account-id: true
+
+      - name: Entrar a ECR Public
+        uses: aws-actions/amazon-ecr-login@v2
+        with:
+          registry-type: public
+
+      - name: Leer el repositorio y el destino que publica el stack
+        id: target
+        run: |
+          repository=$(aws ecr-public describe-repositories --repository-names customer-orders \
+            --query 'repositories[0].repositoryUri' --output text)
+          echo "image=${repository}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "latest=${repository}:latest" >> "$GITHUB_OUTPUT"
+          for name in instance-id site-address; do
+            value=$(aws ssm get-parameter --name "/customer-orders/deploy/${name}" \
+              --query Parameter.Value --output text)
+            echo "${name}=${value}" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Preparar Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Construir y publicar la imagen arm64
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ steps.target.outputs.image }}
+            ${{ steps.target.outputs.latest }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # Una sola imagen por tag, sin índice de atestaciones.
+          provenance: false
+          sbom: false
+
+      # El documento escribe Compose, Caddy y el script en la instancia y despliega la imagen; su
+      # parámetro solo acepta imágenes de ECR Public.
+      - name: Desplegar con Run Command
+        env:
+          IMAGE: ${{ steps.target.outputs.image }}
+          INSTANCE_ID: ${{ steps.target.outputs.instance-id }}
+        run: |
+          command_id=$(aws ssm send-command \
+            --document-name customer-orders-deploy \
+            --document-version '$LATEST' \
+            --instance-ids "$INSTANCE_ID" \
+            --parameters "{\"image\":[\"${IMAGE}\"]}" \
+            --comment "Despliegue de ${GITHUB_SHA::7}" \
+            --query Command.CommandId --output text)
+          echo "Comando de Run Command: ${command_id}"
+          # El documento se corta a los 15 minutos; se sigue un poco más.
+          status=Pending
+          for _ in $(seq 100); do
+            sleep 10
+            status=$(aws ssm get-command-invocation --command-id "$command_id" \
+              --instance-id "$INSTANCE_ID" --query Status --output text 2> /dev/null || echo Pending)
+            case "$status" in
+              Pending | InProgress | Delayed | Cancelling) ;;
+              *) break ;;
+            esac
+          done
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          echo "Estado: ${status}"
+          test "$status" = Success
+
+      - name: Probar la URL pública
+        env:
+          SITE_ADDRESS: ${{ steps.target.outputs.site-address }}
+        run: |
+          url="https://${SITE_ADDRESS}"
+          # En el primer despliegue Caddy todavía saca el certificado de Let's Encrypt.
+          for attempt in $(seq 30); do
+            if curl --fail --silent --show-error --max-time 10 "${url}/actuator/health"; then
+              echo
+              break
+            fi
+            if [ "$attempt" = 30 ]; then
+              echo "::error::${url} no respondió por HTTPS"
+              exit 1
+            fi
+            sleep 10
+          done
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 \
+            "${url}/api/v1/customers")
+          echo "Sin API key, /api/v1/customers responde ${code}"
+          test "$code" = 401
+          echo "Desplegado en ${url}" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,71 @@
+# Pruebas de la infraestructura cuando cambia infra/: el stack de CDK (sin credenciales de AWS)
+# y los archivos que se escriben en la instancia. cdk deploy no corre aquí (ADR-0016).
+name: Infra
+
+on:
+  pull_request:
+    paths:
+      - infra/**
+      - .github/workflows/infra.yml
+  push:
+    branches: [main]
+    paths:
+      - infra/**
+      - .github/workflows/infra.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stack:
+    name: Stack de CDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Instalar el JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: infra/pom.xml
+
+      # CDK para Java corre la librería de TypeScript en Node.js.
+      - name: Instalar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # Checkstyle y las pruebas, que sintetizan el stack y lo pasan por la validación de
+      # CloudFormation que trae CDK.
+      - name: Probar el stack
+        run: ./mvnw -B -ntp -f infra/pom.xml verify
+
+  instance-files:
+    name: Archivos de la instancia
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: infra/src/main/resources/instance
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Revisar los scripts con ShellCheck
+        run: shellcheck bootstrap.sh deploy.sh
+
+      - name: Revisar el Compose
+        env:
+          APP_IMAGE: public.ecr.aws/example/customer-orders:latest
+          SITE_ADDRESS: pedidos.example.com
+        run: |
+          touch secrets.env
+          docker compose config --quiet

@@ -1,0 +1,13 @@
+# Perfil de la demo en la nube (ADR-0015): la app corre en la EC2 detrás de Caddy y los datos
+# viven en Atlas. Lo activa SPRING_PROFILES_ACTIVE=cloud en el Compose de la instancia.
+spring:
+  data:
+    mongodb:
+      # Sin valor por omisión: sin la cadena de Atlas la app no arranca, en vez de buscar un
+      # MongoDB local que en la instancia no existe.
+      uri: ${MONGODB_URI}
+
+server:
+  # Caddy termina HTTPS y manda X-Forwarded-Proto y X-Forwarded-For: así las URL que arma la
+  # app salen con https y el nombre público, y los logs registran la IP del cliente.
+  forward-headers-strategy: native
