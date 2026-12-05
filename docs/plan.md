@@ -2,7 +2,7 @@
 
 Este documento cierra la planeación del examen técnico backend: qué solución recomiendo a largo plazo, cómo se cubre cada requisito y en qué orden se construye. Las decisiones salieron de tres rondas de preguntas y viven en los [ADRs](adr/) y en el [glosario](../GLOSSARY.md); aquí solo se resumen y se enlazan.
 
-**Estado al 4 de diciembre de 2026:** Fases 1 a 5 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 6 en revisión: el stack de CDK con sus pruebas, el workflow Infra y el despliegue desde GitHub Actions están listos. Falta crear la infraestructura en las cuentas, como dice la [guía de despliegue](despliegue.md): Atlas y la prueba de autocompletado, revisar los créditos y crear las alertas de Budgets, los dos parámetros, `cdk bootstrap`, `cdk deploy` y el secreto del repo.
+**Estado al 4 de diciembre de 2026:** Fases 1 a 5 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 6 en revisión: el stack de CDK con sus pruebas, el workflow Infra y el despliegue desde GitHub Actions están listos. Atlas Free ya está creado, y contra él los 15 casos de §6 responden igual que contra atlas-local. Falta el resto de la infraestructura, como dice la [guía de despliegue](despliegue.md): revisar los créditos y crear las alertas de Budgets, los dos parámetros, `cdk bootstrap`, `cdk deploy` y el secreto del repo.
 
 ## 1. La solución recomendada a largo plazo
 
@@ -440,7 +440,7 @@ Lo que el examen exige no se recorta: las actividades 1 a 4, Checkstyle, Javadoc
 | Quien evalúa teclea mal un número de pedido y no encuentra nada | Es deliberado (ADR-0011), y el video lo muestra: `20251208711700070401` y `20251208711600070401` difieren en un dígito y son de clientes distintos |
 | mockapi.io limita o borra el proyecto | Adaptador con la copia JSON del repo, y la última copia buena en la base |
 | Docker Desktop falla en Windows 10 Home | Plan B: Docker Engine en WSL2 |
-| El autocompletado no responde en Atlas Free | Se prueba primero en la fase 6; el respaldo es Atlas Flex |
+| El autocompletado no responde en Atlas Free | Se probó primero en la fase 6 y responde: los 15 casos de §6 dan lo mismo que en atlas-local. El respaldo era Atlas Flex |
 | Boot 3.5 ya no recibe parches gratuitos | Dependabot, y la migración a Boot 4 encabeza el camino a producción (§13) |
 | El índice de búsqueda tarda segundos en ponerse al día | Las pruebas esperan a que esté consultable; está documentado en ADR-0007 y ADR-0014 |
 | Los créditos de AWS se acaban o caducan, o el plan gratuito suspende la cuenta durante la evaluación | Pasar la cuenta al plan de pago antes de entregar, que sigue usando los créditos, y la alerta de gasto cero de AWS Budgets |

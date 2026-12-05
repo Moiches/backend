@@ -16,12 +16,13 @@ npm install -g aws-cdk
 
 ## 1. Atlas Free
 
-1. Crea un cluster Free (M0) en AWS, región us-east-1.
-2. En *Database Access*, crea dos usuarios con contraseñas largas y aleatorias:
-   - uno para la app, con `readWrite` solo sobre la base `customer_orders`;
+1. Crea un proyecto solo para la demo, como `customer-orders`. Atlas permite un cluster Free por proyecto, y los usuarios y el acceso de red valen para todo el proyecto.
+2. En ese proyecto, crea un cluster Free en AWS, región us-east-1, sin los datos de ejemplo. Si Atlas ofrece crear un usuario y agregar tu IP por ti, no lo aceptes: ese usuario tendría más permisos de los que necesita la app.
+3. En *Database & Network Access*, crea dos usuarios con *Autogenerate Secure Password*. Esas contraseñas no traen caracteres que haya que escapar en la cadena de conexión. Los permisos van en *Specific Privileges*, no en *Built-in Role*, cuyos roles valen para todas las bases:
+   - `customer-orders-app`, para la app, con `readWrite` solo sobre la base `customer_orders`;
    - otro para quien evalúa, con `read` sobre `customer_orders`. Se borra al terminar la evaluación.
-3. En *Network Access*, permite `0.0.0.0/0`. Es deuda aceptada en el ADR-0015.
-4. Copia la cadena de conexión `mongodb+srv://` del usuario de la app y agrégale la base antes del `?`: `...mongodb.net/customer_orders?retryWrites=true&w=majority`. Sin la base, la app escribiría en la base `test`.
+4. En *IP Access List*, permite `0.0.0.0/0`, sin marcar la entrada como temporal. Es deuda aceptada en el ADR-0015.
+5. En el cluster, *Connect* y *Drivers* dan la cadena de conexión. Cambia `<db_username>` y `<db_password>` por el usuario de la app y su contraseña, y agrega la base después de `.mongodb.net/`: `...mongodb.net/customer_orders?retryWrites=true&w=majority&appName=customer-orders`. Sin la base, la app escribiría en la base `test`.
 
 Lo primero que se prueba es el autocompletado de la búsqueda en Atlas Free. Levanta la app en local contra Atlas; la cadena se captura sin que quede en el historial de la terminal:
 
@@ -33,11 +34,17 @@ $env:MONGODB_URI = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString '
 $env:API_KEY = 'demo-api-key-local-only'
 ```
 
+Si Docker Compose ya ocupa el puerto 8080, la app usa otro:
+
+```powershell
+$env:PORT = '8081'
+```
+
 ```powershell
 ./mvnw spring-boot:run
 ```
 
-Al arrancar, la app sincroniza los pedidos y crea los índices de búsqueda. Después se prueban los casos de la [sección 6 del plan](plan.md#6-búsqueda-flexible) contra `http://localhost:8080`. Si el autocompletado no responde en Free, el respaldo es Atlas Flex.
+Al arrancar, la app sincroniza los pedidos y crea los índices de búsqueda. En Atlas Free los índices tardan unos segundos más en quedar listos, y la app espera hasta 2 minutos. Después se prueban los casos de la [sección 6 del plan](plan.md#6-búsqueda-flexible) contra la app en local. Si el autocompletado no responde en Free, el respaldo es Atlas Flex.
 
 ## 2. Alertas de AWS Budgets
 
