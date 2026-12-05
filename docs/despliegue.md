@@ -1,6 +1,6 @@
 # Despliegue en AWS
 
-La demo en la nube corre en una EC2 con Docker Compose y Caddy, con Atlas Free como base ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)). El stack de CDK en Java de `infra/` crea la infraestructura ([ADR-0016](adr/0016-infraestructura-con-cdk-en-java.md)). Esta guía es para quien administra la cuenta de AWS: crea todo una vez y después cada merge a `main` despliega solo. Todo va en us-east-1.
+La demo en la nube corre en una EC2 con Docker Compose y Caddy, con Atlas Free como base ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)). El stack de CDK en Java de `infra/` crea la infraestructura ([ADR-0016](adr/0016-infraestructura-con-cdk-en-java.md)). Esta guía es para quien administra la cuenta de AWS: crea todo una vez y después cada merge a `main` despliega solo. Todo va en us-east-1. Los comandos de cada sección comparten variables, así que van en una misma terminal.
 
 ## Lo que hace falta
 
@@ -48,10 +48,31 @@ Al arrancar, la app sincroniza los pedidos y crea los índices de búsqueda. En 
 
 ## 2. Alertas de AWS Budgets
 
-Antes de crear recursos, crea en la consola las dos alertas del [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md):
+Antes de crear recursos, crea las dos alertas del [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md). Van con la CLI por dos razones: la plantilla de gasto cero de la consola no dice si cuenta los créditos, y la consola solo ofrece valores de etiqueta que ya tienen costos, así que no puede filtrar por el stack antes de que exista.
 
-- una con la plantilla de gasto cero, contando los créditos: avisa en cuanto algo se vaya a cobrar a la tarjeta;
-- otra de 20 USD al mes sin contar los créditos: avisa si algo los gasta más rápido de lo previsto.
+Primero, en *Billing and Cost Management → Cost allocation tags*, activa la etiqueta `project`. El stack se la pone a todos sus recursos, y AWS tarda hasta 24 horas en empezar a usarla.
+
+```powershell
+$account = aws sts get-caller-identity --query Account --output text
+```
+
+```powershell
+$email = Read-Host 'Correo para las alertas'
+```
+
+La alerta de gasto cero abarca toda la cuenta y cuenta los créditos: avisa en cuanto algo se vaya a cobrar a la tarjeta, y no desde el primer día por la IPv4.
+
+```powershell
+aws budgets create-budget --account-id $account --budget 'BudgetName=cuenta-gasto-cero,BudgetType=COST,TimeUnit=MONTHLY,BudgetLimit={Amount=1,Unit=USD},CostTypes={IncludeCredit=true}' --notifications-with-subscribers "Notification={NotificationType=ACTUAL,ComparisonOperator=GREATER_THAN,Threshold=0.01,ThresholdType=ABSOLUTE_VALUE},Subscribers=[{SubscriptionType=EMAIL,Address=$email}]"
+```
+
+La de 20 USD al mes solo suma los recursos con `project=customer-orders` y no cuenta los créditos: avisa si algo los gasta más rápido de lo previsto. Las comillas simples de `--budget` importan, porque con dobles PowerShell borraría `$customer` del filtro.
+
+```powershell
+aws budgets create-budget --account-id $account --budget 'BudgetName=customer-orders-mensual,BudgetType=COST,TimeUnit=MONTHLY,BudgetLimit={Amount=20,Unit=USD},CostTypes={IncludeCredit=false},CostFilters={TagKeyValue=[user:project$customer-orders]}' --notifications-with-subscribers "Notification={NotificationType=ACTUAL,ComparisonOperator=GREATER_THAN,Threshold=100,ThresholdType=PERCENTAGE},Subscribers=[{SubscriptionType=EMAIL,Address=$email}]"
+```
+
+Con la CLI, AWS no manda el correo de verificación, y sin verificar no llegan las alertas. En *Budgets*, abre una de las dos alertas y elige *Send Notification* junto a la dirección, que aparece como *Inactive*. El correo llega desde una dirección `@aws.com`; su enlace vale 12 horas y se abre con la sesión de la cuenta iniciada. Con una verificación basta para las dos alertas.
 
 ## 3. Los secretos en Parameter Store
 
@@ -115,6 +136,7 @@ CDK muestra los cambios de IAM y del grupo de seguridad y pide confirmarlos. El 
 Opciones de `cdk deploy`:
 
 - Si la cuenta todavía no tiene el proveedor OIDC de GitHub, agrega `-c githubOidcProviderExists=false` y el stack lo crea.
+- El rol de GitHub Actions solo acepta los tokens de `main` de este repo. `cdk.json` guarda en `githubSubjectPrefix` el prefijo del `sub` con que GitHub los firma: los repos creados desde el 15 de julio de 2026 usan el formato inmutable, con los IDs de la cuenta y del repo. Desde otro repo, como un fork, cámbialo por el que da `gh api repos/OWNER/REPO/actions/oidc/customization/sub --jq .sub_claim_prefix`.
 - Con un dominio propio, agrega `-c domain=pedidos.example.com` y crea un registro A hacia `PublicIp`. Sin él, la URL usa sslip.io: `3.8.1.2` da `3-8-1-2.sslip.io`.
 - En Linux o macOS, agrega `--app "../mvnw -q compile exec:java"`; `cdk.json` llama al wrapper de Windows.
 
@@ -178,7 +200,7 @@ aws ssm send-command --region us-east-1 --document-name customer-orders-deploy -
 ```
 
 - **Cambios en `infra/`:** el workflow Infra prueba el stack y los archivos de la instancia en cada PR, pero no despliega. Se aplican con `cdk deploy`. Un cambio en `compose.yaml`, el `Caddyfile` o `deploy.sh` llega a la instancia en el siguiente despliegue. Un cambio en `bootstrap.sh` reemplaza la instancia, y la nueva queda vacía hasta que corre `gh workflow run`.
-- **Si un despliegue falla:** el log del job muestra la salida del documento, pero no los logs de la app, porque el repo es público. Esos se ven en la instancia, con Session Manager.
+- **Si un despliegue falla:** el log del job muestra la salida del documento, pero no los logs de la app, porque el repo es público. Esos se ven en la instancia, con Session Manager. Si falla al tomar el rol, con `Not authorized to perform sts:AssumeRoleWithWebIdentity`, el `githubSubjectPrefix` de `cdk.json` no coincide con el del repo.
 
 ## Al terminar la evaluación
 
