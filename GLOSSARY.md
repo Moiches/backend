@@ -93,3 +93,23 @@ _Evitar_: sucursal
 **Búsqueda flexible**:
 Consulta por texto que muestra coincidencias mientras se escribe, sin importar mayúsculas, acentos, signos de puntuación ni errores menores de ortografía.
 _Evitar_: búsqueda exacta, filtro
+
+**Texto normalizado**:
+Texto en minúsculas, sin acentos ni apóstrofos, con los demás signos como espacio y un solo espacio entre palabras; la búsqueda compara así los datos y lo buscado.
+_Evitar_: texto limpio
+
+**Proyección de búsqueda**:
+Los pedidos de la copia local y sus artículos con detalle, guardados con sus textos normalizados para buscarlos; se reconstruye después de cada sincronización.
+_Evitar_: índice, réplica
+
+**Coincidencia exacta**:
+Resultado cuyo texto normalizado es igual a lo buscado; sale antes que los demás.
+_Evitar_: coincidencia total
+
+**Coincidencia de prefijo**:
+Resultado en el que lo buscado es el inicio de una palabra, del texto escrito sin espacios, del número de pedido o de la fecha estimada de entrega.
+_Evitar_: coincidencia parcial
+
+**Coincidencia aproximada**:
+Resultado que difiere de lo buscado en un error de ortografía, con la primera letra igual; solo aplica a la tienda y al nombre del artículo, y sale al final.
+_Evitar_: coincidencia difusa

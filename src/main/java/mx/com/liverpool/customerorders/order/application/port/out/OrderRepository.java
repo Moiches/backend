@@ -56,4 +56,11 @@ public interface OrderRepository {
    * @return los números ordenados de cada cliente que tiene pedidos
    */
   Map<CustomerId, List<OrderNumber>> findNumbersGroupedByCustomer();
+
+  /**
+   * Lista todos los pedidos.
+   *
+   * @return los pedidos ordenados; vacía si la copia no tiene ninguno
+   */
+  List<Order> findAll();
 }

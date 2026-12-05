@@ -48,4 +48,9 @@ public final class OrderQueryService implements QueryOrders {
   public Map<CustomerId, List<OrderNumber>> orderNumbersByCustomer() {
     return repository.findNumbersGroupedByCustomer();
   }
+
+  @Override
+  public List<OrderView> listAll() {
+    return repository.findAll().stream().map(OrderViews::toView).toList();
+  }
 }

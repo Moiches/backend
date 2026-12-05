@@ -51,6 +51,10 @@ app:
     interval: PT5M
     # Si la instancia que sincroniza muere, el candado de ShedLock se libera solo a este plazo.
     lock-at-most-for: 5m
+  search:
+    # Al arrancar, cuánto esperar a que los índices de búsqueda se puedan consultar. Pasado el
+    # plazo, la app arranca de todos modos y las búsquedas no encuentran nada hasta que lo estén.
+    index-ready-timeout: 2m
 
 resilience4j:
   retry:

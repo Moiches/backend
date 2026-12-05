@@ -148,6 +148,14 @@ class MongoOrderRepositoryIT {
   }
 
   @Test
+  void listsEveryOrderSortedAsText() {
+    repository.replaceAll(List.of(singleItem(), withoutDetail(), physicalStore(), withDetail()));
+
+    assertThat(repository.findAll())
+        .containsExactly(physicalStore(), withDetail(), withoutDetail(), singleItem());
+  }
+
+  @Test
   void groupsTheNumbersOfTheOrdersByCustomer() {
     repository.replaceAll(List.of(singleItem(), physicalStore(), withoutDetail(), withDetail()));
 

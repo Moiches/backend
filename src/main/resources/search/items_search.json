@@ -1,0 +1,36 @@
+{
+  "mappings": {
+    "dynamic": false,
+    "fields": {
+      "itemId": {
+        "type": "token"
+      },
+      "orderRef": {
+        "type": "token"
+      },
+      "keys": {
+        "type": "document",
+        "fields": {
+          "displayName": [
+            {
+              "type": "string",
+              "analyzer": "lucene.whitespace"
+            },
+            {
+              "type": "autocomplete",
+              "analyzer": "lucene.whitespace",
+              "tokenization": "edgeGram",
+              "minGrams": 1,
+              "maxGrams": 15,
+              "foldDiacritics": false
+            }
+          ],
+          "displayNameCompact": {
+            "type": "string",
+            "analyzer": "lucene.keyword"
+          }
+        }
+      }
+    }
+  }
+}

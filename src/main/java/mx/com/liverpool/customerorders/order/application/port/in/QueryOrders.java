@@ -48,4 +48,12 @@ public interface QueryOrders {
    * @return los números de cada cliente, ordenados como texto; un cliente sin pedidos no aparece
    */
   Map<CustomerId, List<OrderNumber>> orderNumbersByCustomer();
+
+  /**
+   * Lista todos los pedidos de la copia local, con sus artículos. Búsqueda la usa para
+   * reconstruir su proyección.
+   *
+   * @return los pedidos; vacía si la copia no tiene ninguno
+   */
+  List<OrderView> listAll();
 }

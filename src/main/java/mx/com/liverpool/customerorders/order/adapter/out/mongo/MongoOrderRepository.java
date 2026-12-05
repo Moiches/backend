@@ -150,6 +150,15 @@ public class MongoOrderRepository implements OrderRepository {
     return numbers;
   }
 
+  @Override
+  public List<Order> findAll() {
+    return mongoTemplate
+        .find(new Query().with(Sort.by(Sort.Direction.ASC, ID)), OrderDocument.class)
+        .stream()
+        .map(OrderDocument::toOrder)
+        .toList();
+  }
+
   private static Query byCustomer(CustomerId customerId) {
     return Query.query(Criteria.where(USER_ID).is(customerId.value()));
   }

@@ -18,6 +18,8 @@ Swagger UI queda en `http://localhost:8080/swagger-ui.html` y muestra el contrat
 
 Los pedidos son de solo lectura: la app los copia del sistema de pedidos al arrancar y cada 5 minutos, y `POST /api/v1/sync` los copia a demanda. El cliente del ejemplo de `POST /api/v1/customers` ya tiene 3 pedidos: al crearlo, su `orders` los trae, y `GET /api/v1/orders/632005897` muestra un artículo sin detalle. Sin red, o si mockapi no responde, pon `ORDER_SYSTEM_SOURCE=json-copy` en `.env` para usar la copia JSON del repositorio.
 
+La búsqueda flexible tiene dos endpoints: `GET /api/v1/orders/search` busca pedidos por `orderRef`, `orderStatus` (la fecha estimada de entrega) y `storeName`, y `GET /api/v1/items/search` busca artículos por `displayName`. No importan mayúsculas, acentos ni signos, y la tienda y el nombre del artículo toleran un error de ortografía: `storeName=monterey` encuentra «Monterrey Centro» y `displayName=playstation`, «Play Station 5». La búsqueda se pone al día unos segundos después de cada sincronización. Los casos de la [sección 6 del plan](docs/plan.md#6-búsqueda-flexible) sirven de guion para probarla.
+
 Para compilar y probar fuera de Docker hace falta el JDK 21. Maven no, porque el repo trae Maven Wrapper. Las pruebas unitarias, ArchUnit y Checkstyle corren sin Docker:
 
 ```powershell

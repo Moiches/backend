@@ -1,0 +1,41 @@
+{
+  "mappings": {
+    "dynamic": false,
+    "fields": {
+      "orderRef": {
+        "type": "token"
+      },
+      "keys": {
+        "type": "document",
+        "fields": {
+          "orderRef": {
+            "type": "string",
+            "analyzer": "lucene.keyword"
+          },
+          "orderStatus": {
+            "type": "string",
+            "analyzer": "lucene.keyword"
+          },
+          "storeName": [
+            {
+              "type": "string",
+              "analyzer": "lucene.whitespace"
+            },
+            {
+              "type": "autocomplete",
+              "analyzer": "lucene.whitespace",
+              "tokenization": "edgeGram",
+              "minGrams": 1,
+              "maxGrams": 15,
+              "foldDiacritics": false
+            }
+          ],
+          "storeNameCompact": {
+            "type": "string",
+            "analyzer": "lucene.keyword"
+          }
+        }
+      }
+    }
+  }
+}
