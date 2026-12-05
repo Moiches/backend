@@ -28,6 +28,18 @@ _Evitar_: dirección principal
 Sistema externo dueño de los pedidos y sus artículos; este servicio solo lee de él.
 _Evitar_: OMS, mockapi
 
+**Copia local**:
+Los pedidos y artículos del sistema de pedidos que este servicio guarda para consultarlos y buscarlos; si el sistema de pedidos falla, conserva la última versión buena.
+_Evitar_: caché, réplica
+
+**Sincronización**:
+Proceso que actualiza la copia local con el sistema de pedidos: agrega lo nuevo, cambia lo que cambió y borra lo que ya no existe.
+_Evitar_: importación, carga
+
+**Dato sucio**:
+Valor del sistema de pedidos que no cumple lo esperado, como espacios repetidos, una fecha inválida o un artículo sin detalle; la sincronización lo corrige u omite y lo cuenta por motivo.
+_Evitar_: dato corrupto, basura
+
 **Pedido**:
 Compra que un cliente hace por un canal de venta; contiene uno o más artículos.
 _Evitar_: orden, compra
