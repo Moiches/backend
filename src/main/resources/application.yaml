@@ -34,6 +34,47 @@ app:
   security:
     # Sin API_KEY la aplicación no arranca (ADR-0012).
     api-key: ${API_KEY:}
+  order-system:
+    # De dónde salen los pedidos: mockapi, o json-copy para la copia del repositorio sin red.
+    source: ${ORDER_SYSTEM_SOURCE:mockapi}
+    base-url: https://6994a4eab081bc23e9c0f61e.mockapi.io/api/v1
+    page-size: 100
+    # Una descarga que pase de estas páginas se descarta, por si mockapi ignora la paginación.
+    max-pages: 100
+    connect-timeout: 2s
+    read-timeout: 5s
+  order-sync:
+    # Al arrancar y cada 5 minutos, además de POST /api/v1/sync. En formato ISO-8601 porque
+    # @Scheduled los lee tal cual.
+    scheduled: true
+    initial-delay: PT0S
+    interval: PT5M
+    # Si la instancia que sincroniza muere, el candado de ShedLock se libera solo a este plazo.
+    lock-at-most-for: 5m
+
+resilience4j:
+  retry:
+    instances:
+      orderSystem:
+        # La primera llamada y 3 reintentos, a los 0.5 s, 1 s y 2 s.
+        max-attempts: 4
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        # Solo lo pasajero: errores de red, timeouts, 5xx y 429. Un 404 no mejora al repetirlo.
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.client.HttpClientErrorException$TooManyRequests
+  circuitbreaker:
+    instances:
+      orderSystem:
+        # Con la mitad de las últimas 10 llamadas fallidas, deja de llamar por un minuto.
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 1m
+        permitted-number-of-calls-in-half-open-state: 1
 
 management:
   endpoints:

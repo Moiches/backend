@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import mx.com.liverpool.customerorders.RunningApplication;
 import mx.com.liverpool.customerorders.customer.application.port.out.VersionConflictException;
@@ -30,7 +31,7 @@ import org.springframework.data.mongodb.core.query.Query;
 
 /**
  * El repositorio de clientes contra MongoDB real: unicidad del identificador y del correo,
- * concurrencia optimista y paginación.
+ * concurrencia optimista, paginación y el recálculo de los pedidos de cada cliente.
  *
  * <p>Usa el contexto de las demás pruebas de integración, así que el índice del correo es el que
  * crea la aplicación al arrancar.
@@ -154,6 +155,39 @@ class MongoCustomerRepositoryIT {
     assertThat(repository.delete(MARIA)).isTrue();
     assertThat(repository.findById(MARIA)).isEmpty();
     assertThat(repository.delete(MARIA)).isFalse();
+  }
+
+  @Test
+  void replacesOnlyTheOrdersThatChangedAndMovesThoseCustomersToTheNextVersion() {
+    repository.add(maria());
+    repository.add(jorge());
+    List<OrderNumber> mariaOrders =
+        List.of(new OrderNumber("3010091676"), new OrderNumber("632005897"));
+
+    assertThat(repository.replaceOrders(Map.of(MARIA, mariaOrders))).isOne();
+    assertThat(repository.replaceOrders(Map.of(MARIA, mariaOrders))).isZero();
+
+    Customer maria = repository.findById(MARIA).orElseThrow();
+    assertThat(maria.orders()).isEqualTo(mariaOrders);
+    assertThat(maria.version()).isEqualTo(1);
+    assertThat(repository.findById(JORGE).orElseThrow().version()).isZero();
+  }
+
+  @Test
+  void customersWithoutOrdersInTheCopyAreLeftWithoutOrders() {
+    repository.add(
+        Customer.restore(
+            MARIA,
+            "María",
+            "Hernández",
+            "López",
+            mariaData().email(),
+            List.of(),
+            List.of(new OrderNumber("3010091676")),
+            Customer.INITIAL_VERSION));
+
+    assertThat(repository.replaceOrders(Map.of())).isOne();
+    assertThat(repository.findById(MARIA).orElseThrow().orders()).isEmpty();
   }
 
   @Test

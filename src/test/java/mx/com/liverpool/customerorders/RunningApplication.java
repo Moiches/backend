@@ -16,12 +16,19 @@ import org.springframework.context.annotation.Import;
  * solo contenedor. Spring Boot apaga las métricas y las trazas en las pruebas;
  * {@link AutoConfigureObservability} las vuelve a encender para que la aplicación arranque con la
  * misma configuración que en producción.
+ *
+ * <p>Los pedidos salen de la copia JSON del repositorio, sin red, y nada sincroniza solo: cada
+ * prueba sincroniza cuando lo necesita.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(
     webEnvironment = WebEnvironment.RANDOM_PORT,
-    properties = "app.security.api-key=" + RunningApplication.API_KEY)
+    properties = {
+      "app.security.api-key=" + RunningApplication.API_KEY,
+      "app.order-system.source=json-copy",
+      "app.order-sync.scheduled=false"
+    })
 @AutoConfigureObservability
 @Import(TestcontainersConfiguration.class)
 public @interface RunningApplication {

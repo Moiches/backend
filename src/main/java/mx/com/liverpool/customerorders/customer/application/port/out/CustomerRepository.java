@@ -1,8 +1,11 @@
 package mx.com.liverpool.customerorders.customer.application.port.out;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import mx.com.liverpool.customerorders.customer.domain.Customer;
 import mx.com.liverpool.customerorders.shared.domain.CustomerId;
+import mx.com.liverpool.customerorders.shared.domain.OrderNumber;
 import mx.com.liverpool.customerorders.shared.domain.Page;
 import mx.com.liverpool.customerorders.shared.domain.PageRequest;
 
@@ -22,6 +25,14 @@ public interface CustomerRepository {
    * @return el cliente con su versión guardada, o vacío si no existe
    */
   Optional<Customer> findById(CustomerId customerId);
+
+  /**
+   * Revisa si existe un cliente.
+   *
+   * @param customerId identificador del cliente
+   * @return {@code true} si existe
+   */
+  boolean exists(CustomerId customerId);
 
   /**
    * Guarda a un cliente nuevo.
@@ -63,4 +74,16 @@ public interface CustomerRepository {
    * @return la página de clientes
    */
   Page<Customer> findAll(PageRequest pageRequest);
+
+  /**
+   * Deja a cada cliente con los números de pedido recibidos, o sin pedidos si no aparece.
+   *
+   * <p>Solo escribe a los clientes cuyos pedidos cambiaron, y a esos los pasa a la versión
+   * siguiente. Así, un cambio que alguien leyó antes del recálculo choca y se reintenta en vez de
+   * regresar los pedidos viejos, y el {@code ETag} de los demás clientes sigue vigente.
+   *
+   * @param ordersByCustomer los números de pedido de cada cliente, ordenados como texto
+   * @return cuántos clientes cambiaron
+   */
+  int replaceOrders(Map<CustomerId, List<OrderNumber>> ordersByCustomer);
 }

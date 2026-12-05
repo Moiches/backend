@@ -6,6 +6,7 @@ import static mx.com.liverpool.customerorders.customer.CustomerFixtures.maria;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -246,6 +247,40 @@ class CustomerTest {
 
       assertThatThrownBy(() -> addresses.add(address))
           .isInstanceOf(UnsupportedOperationException.class);
+    }
+  }
+
+  @Nested
+  class Orders {
+
+    @Test
+    void replacesItsOrdersWithItsOwnCopy() {
+      Customer customer = maria();
+      List<OrderNumber> orders = new ArrayList<>(List.of(new OrderNumber("3010091676")));
+
+      customer.replaceOrders(orders);
+      orders.add(new OrderNumber("632005897"));
+
+      assertThat(customer.orders()).containsExactly(new OrderNumber("3010091676"));
+      assertThat(customer.version()).isEqualTo(Customer.INITIAL_VERSION);
+    }
+
+    @Test
+    void canBeLeftWithoutOrders() {
+      Customer customer =
+          Customer.restore(
+              MARIA,
+              "María",
+              "Hernández",
+              null,
+              EMAIL,
+              List.of(),
+              List.of(new OrderNumber("3010091676")),
+              2);
+
+      customer.replaceOrders(List.of());
+
+      assertThat(customer.orders()).isEmpty();
     }
   }
 

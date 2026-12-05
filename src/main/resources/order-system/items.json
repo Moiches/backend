@@ -1,0 +1,90 @@
+[
+  {
+    "itemId": "3010091676-1132351437",
+    "skuId": "1132351437",
+    "quantity": 3,
+    "displayName": "Pantalón Levi´s",
+    "deliveryStatus": "Compra en línea",
+    "id": "1"
+  },
+  {
+    "itemId": "3010091676-1179743767",
+    "skuId": "1179743767",
+    "quantity": 4,
+    "displayName": "Vasos cristal 250ml",
+    "deliveryStatus": "Compra en tienda",
+    "id": "2"
+  },
+  {
+    "itemId": "20251216366900020031-1171500610",
+    "skuId": "1171500610",
+    "quantity": 2,
+    "displayName": "Control Xbox one",
+    "deliveryStatus": "Pedido entregado",
+    "id": "3"
+  },
+  {
+    "itemId": "20251216366900020031-898",
+    "skuId": "898",
+    "quantity": 1,
+    "displayName": "Play Station 5",
+    "deliveryStatus": "Pedido entregado",
+    "id": "4"
+  },
+  {
+    "itemId": "20251208711700070401-ci55715674037",
+    "skuId": "ci55715674037",
+    "quantity": 1,
+    "displayName": "Zelda: Breathe of the Wild",
+    "deliveryStatus": "Compra en línea",
+    "id": "5"
+  },
+  {
+    "itemId": "20251208711700070401-ci55712179998",
+    "skuId": "ci55712179998",
+    "quantity": 1,
+    "displayName": "Playera cabellero Levi´s",
+    "deliveryStatus": "Compra en tienda",
+    "id": "6"
+  },
+  {
+    "itemId": "20251208711600070401-1179251813",
+    "skuId": "1179251813",
+    "quantity": 1,
+    "displayName": "Laptop Lenovo thinkpad",
+    "deliveryStatus": "Pedido entregado",
+    "id": "7"
+  },
+  {
+    "itemId": "20251208711600070401-1150792602",
+    "skuId": "1150792602",
+    "quantity": 1,
+    "displayName": "Mouse logitech",
+    "deliveryStatus": "Pedido entregado",
+    "id": "8"
+  },
+  {
+    "itemId": "4550129455-ci55667397890",
+    "skuId": "ci55667397890",
+    "quantity": 1,
+    "displayName": "Monitor Acer 24 pulgadas",
+    "deliveryStatus": "Pedido entregado",
+    "id": "9"
+  },
+  {
+    "itemId": "4550129455-1106253214",
+    "skuId": "1106253214",
+    "quantity": 1,
+    "displayName": "Teclado logitech",
+    "deliveryStatus": "Compra en línea",
+    "id": "10"
+  },
+  {
+    "itemId": "301009163489-5434323412",
+    "skuId": "5434323412",
+    "quantity": 1,
+    "displayName": "Celula iPhone 14",
+    "deliveryStatus": "Compra en línea",
+    "id": "11"
+  }
+]

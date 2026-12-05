@@ -27,6 +27,9 @@
     <archunit.version>1.5.1</archunit.version>
     <!-- La línea 2.x es la de Spring 6; la 3.x ya es para Spring 7 -->
     <swagger-request-validator.version>2.46.1</swagger-request-validator.version>
+    <resilience4j.version>2.4.0</resilience4j.version>
+    <shedlock.version>7.12.0</shedlock.version>
+    <wiremock.version>3.13.2</wiremock.version>
     <checkstyle.version>14.5.0</checkstyle.version>
     <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
@@ -63,6 +66,33 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-data-mongodb</artifactId>
+    </dependency>
+    <!-- Sistema de pedidos: reintentos y circuit breaker configurables en application.yaml -->
+    <dependency>
+      <groupId>io.github.resilience4j</groupId>
+      <artifactId>resilience4j-spring-boot3</artifactId>
+      <version>${resilience4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.resilience4j</groupId>
+      <artifactId>resilience4j-retry</artifactId>
+      <version>${resilience4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.resilience4j</groupId>
+      <artifactId>resilience4j-circuitbreaker</artifactId>
+      <version>${resilience4j.version}</version>
+    </dependency>
+    <!-- Una sola instancia sincroniza a la vez: el candado vive en MongoDB -->
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-provider-mongo</artifactId>
+      <version>${shedlock.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-core</artifactId>
+      <version>${shedlock.version}</version>
     </dependency>
 
     <!-- Observabilidad: salud, métricas y traceId en los logs -->
@@ -107,6 +137,13 @@
       <groupId>com.atlassian.oai</groupId>
       <artifactId>swagger-request-validator-mockmvc</artifactId>
       <version>${swagger-request-validator.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- Simula mockapi en las pruebas del cliente HTTP; el jar standalone trae su Jetty aparte -->
+    <dependency>
+      <groupId>org.wiremock</groupId>
+      <artifactId>wiremock-standalone</artifactId>
+      <version>${wiremock.version}</version>
       <scope>test</scope>
     </dependency>
   </dependencies>

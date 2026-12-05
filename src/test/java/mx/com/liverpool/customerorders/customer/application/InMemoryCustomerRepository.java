@@ -10,12 +10,14 @@ import mx.com.liverpool.customerorders.customer.domain.Customer;
 import mx.com.liverpool.customerorders.customer.domain.CustomerAlreadyExistsException;
 import mx.com.liverpool.customerorders.customer.domain.EmailAlreadyRegisteredException;
 import mx.com.liverpool.customerorders.shared.domain.CustomerId;
+import mx.com.liverpool.customerorders.shared.domain.OrderNumber;
 import mx.com.liverpool.customerorders.shared.domain.Page;
 import mx.com.liverpool.customerorders.shared.domain.PageRequest;
 
 /**
  * Repositorio de clientes en memoria, con las mismas reglas que el de MongoDB: identificador y
- * correo únicos, orden por identificador y concurrencia optimista por versión.
+ * correo únicos, orden por identificador, concurrencia optimista por versión y recálculo de
+ * pedidos que solo cambia a quien cambió.
  *
  * <p>Guarda copias, como una base de datos: cambiar un cliente leído no cambia el guardado
  * hasta llamar a {@link #update(Customer)}.
@@ -44,6 +46,11 @@ public class InMemoryCustomerRepository implements CustomerRepository {
   @Override
   public synchronized Optional<Customer> findById(CustomerId customerId) {
     return Optional.ofNullable(customers.get(customerId.value())).map(c -> copy(c, c.version()));
+  }
+
+  @Override
+  public synchronized boolean exists(CustomerId customerId) {
+    return customers.containsKey(customerId.value());
   }
 
   @Override
@@ -83,6 +90,21 @@ public class InMemoryCustomerRepository implements CustomerRepository {
             .map(c -> copy(c, c.version()))
             .toList();
     return new Page<>(content, pageRequest, customers.size());
+  }
+
+  @Override
+  public synchronized int replaceOrders(Map<CustomerId, List<OrderNumber>> ordersByCustomer) {
+    int changed = 0;
+    for (Customer customer : List.copyOf(customers.values())) {
+      List<OrderNumber> orders = ordersByCustomer.getOrDefault(customer.id(), List.of());
+      if (!customer.orders().equals(orders)) {
+        Customer updated = copy(customer, customer.version() + 1);
+        updated.replaceOrders(orders);
+        customers.put(customer.id().value(), updated);
+        changed++;
+      }
+    }
+    return changed;
   }
 
   private void checkEmailIsFree(Customer customer) {

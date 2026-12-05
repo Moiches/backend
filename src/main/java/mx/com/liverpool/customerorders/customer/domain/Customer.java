@@ -40,8 +40,8 @@ public final class Customer {
 
   private final CustomerId id;
   private final List<ShippingAddress> shippingAddresses;
-  private final List<OrderNumber> orders;
   private final long version;
+  private List<OrderNumber> orders;
   private String firstName;
   private String paternalLastName;
   private String maternalLastName;
@@ -63,7 +63,8 @@ public final class Customer {
   }
 
   /**
-   * Da de alta a un cliente nuevo, sin direcciones de envío ni pedidos.
+   * Da de alta a un cliente nuevo, sin direcciones de envío ni pedidos. Sus pedidos se asignan
+   * con {@link #replaceOrders(List)}.
    *
    * @param id identificador del cliente en el sistema de pedidos
    * @param firstName nombre o nombres
@@ -135,6 +136,15 @@ public final class Customer {
     this.paternalLastName = checkedPaternalLastName;
     this.maternalLastName = checkedMaternalLastName;
     this.email = email;
+  }
+
+  /**
+   * Reemplaza los números de pedido del cliente por los que tiene en la copia local de pedidos.
+   *
+   * @param orders los números de sus pedidos, ordenados como texto
+   */
+  public void replaceOrders(List<OrderNumber> orders) {
+    this.orders = List.copyOf(orders);
   }
 
   /**

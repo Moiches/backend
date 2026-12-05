@@ -2,7 +2,7 @@
 
 Este documento cierra la planeación del examen técnico backend: qué solución recomiendo a largo plazo, cómo se cubre cada requisito y en qué orden se construye. Las decisiones salieron de tres rondas de preguntas y viven en los [ADRs](adr/) y en el [glosario](../GLOSSARY.md); aquí solo se resumen y se enlazan.
 
-**Estado al 4 de diciembre de 2026:** Fases 1 y 2 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 3 en revisión: el CRUD de clientes y direcciones funciona desde Swagger UI con `ETag` e `If-Match`, y sus pruebas validan las respuestas contra el contrato. De la Fase 0 siguen pendientes la cuenta de Atlas y, en la de AWS, revisar los créditos y crear las alertas de Budgets.
+**Estado al 4 de diciembre de 2026:** Fases 1 a 3 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 4 en revisión: la copia de pedidos se sincroniza al arrancar, cada 5 minutos y con `POST /api/v1/sync`, y tras sincronizar el cliente `75c97531-abf5-4524-8107-90aa48d08efc` muestra sus 3 pedidos. De la Fase 0 siguen pendientes la cuenta de Atlas y, en la de AWS, revisar los créditos y crear las alertas de Budgets.
 
 ## 1. La solución recomendada a largo plazo
 
@@ -96,7 +96,7 @@ flowchart LR
 | Clientes (`customer`) | Clientes y direcciones de envío | `customers` |
 | Pedidos (`order`) | Sincronización y copia de los pedidos | `orders`, `sync_runs`, `shedlock` |
 | Búsqueda (`search`) | Búsqueda flexible de pedidos y artículos | `search_orders`, `search_items` |
-| Compartido (`shared`) | `CustomerId`, `OrderNumber`, Problem Details y seguridad | — |
+| Compartido (`shared`) | `CustomerId`, `OrderNumber`, `SalesChannel`, Problem Details y seguridad | — |
 
 Paquete base sugerido: `mx.com.liverpool.customerorders`. Cada módulo tiene `domain`, `application` (casos de uso, puertos de entrada y de salida, y eventos), `adapter.in.*`, `adapter.out.*` y `config`. La traducción de cada término del glosario al código está en [ADR-0005](adr/0005-contrato-con-nombres-del-examen.md).
 
@@ -110,8 +110,8 @@ Reglas entre módulos:
 | Colección | Contenido | Índices |
 |---|---|---|
 | `customers` | Cliente con sus direcciones embebidas y `orders` | `_id` = `userId`; único sobre el correo en minúsculas |
-| `orders` | Copia de cada pedido con sus artículos | `_id` = número de pedido; por `userId` |
-| `sync_runs` | Resultado de cada sincronización | Por fecha |
+| `orders` | Copia de cada pedido con sus artículos | `_id` = número de pedido; por `userId` y número de pedido |
+| `sync_runs` | Resultado de cada sincronización | Por fecha de fin, que además los borra a los 30 días (TTL) |
 | `search_orders` | Pedidos con campos normalizados | Índice de búsqueda `orders_search` |
 | `search_items` | Un documento por artículo con detalle | Índice de búsqueda `items_search` |
 | `shedlock` | Candados de ShedLock | — |
@@ -138,9 +138,11 @@ sequenceDiagram
     B->>M: reconstruir search_orders y search_items
 ```
 
-- **Disparadores:** al arrancar, cada 5 minutos y con `POST /api/v1/sync`, igual en local que en la nube ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)).
+- **Disparadores:** al arrancar, cada 5 minutos y con `POST /api/v1/sync`, igual en local que en la nube ([ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md)). `POST /api/v1/sync` responde 409 si ya hay una corrida y 502 si el sistema de pedidos no respondió.
+- **Origen:** mockapi por defecto. Con `ORDER_SYSTEM_SOURCE=json-copy`, la copia JSON del repositorio, sin red; las pruebas de integración la usan.
 - **Descarga:** por páginas, con RestClient. Timeouts de 2 s para conectar y 5 s para leer, 3 reintentos con backoff y circuit breaker de Resilience4j. ShedLock evita que dos corridas se encimen.
 - **Escritura:** upsert de lo que llegó y borrado de lo que ya no existe, solo si la descarga terminó completa. Si falla, queda la última copia buena.
+- **`orders` de cada cliente:** se recalcula tras cada sincronización y al dar de alta a un cliente. Un cliente que se da de alta justo mientras corre una sincronización puede quedar con `orders` desfasado hasta la siguiente, a lo más 5 minutos; `GET /api/v1/customers/{userId}/orders` lee la copia y no tiene ese desfase.
 - **Datos sucios**, en la capa anticorrupción:
   - el pedido se conserva y sus artículos inexistentes quedan sin detalle;
   - los espacios repetidos se vuelven uno;
@@ -467,6 +469,8 @@ Versiones confirmadas el 4 de diciembre de 2026:
 | Checkstyle | 14.5.0, dentro de maven-checkstyle-plugin 3.6.0 |
 | ArchUnit | 1.5.1 |
 | resilience4j-spring-boot3 | 2.4.0 |
+| ShedLock (`shedlock-core` y `shedlock-provider-mongo`) | 7.12.0 |
+| WireMock (`wiremock-standalone`, solo en pruebas) | 3.13.2 |
 | Testcontainers | 1.21.x, la que administra Boot 3.5 |
 | Docker Desktop | 4.31 o posterior, que pide `mongodb-atlas-local` |
 

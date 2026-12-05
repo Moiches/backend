@@ -3,10 +3,15 @@ package mx.com.liverpool.customerorders.customer.adapter.in.web;
 import java.util.UUID;
 import mx.com.liverpool.customerorders.customer.application.CustomerService;
 import mx.com.liverpool.customerorders.customer.application.InMemoryCustomerRepository;
+import mx.com.liverpool.customerorders.order.application.InMemoryOrderRepository;
+import mx.com.liverpool.customerorders.order.application.OrderQueryService;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 
-/** Los casos de uso reales de Clientes sobre el repositorio en memoria, sin MongoDB. */
+/**
+ * Los casos de uso reales de Clientes sobre repositorios en memoria, sin MongoDB: el de clientes y
+ * la copia local de pedidos que consultan.
+ */
 @TestConfiguration(proxyBeanMethods = false)
 class CustomerWebTestConfiguration {
 
@@ -19,7 +24,14 @@ class CustomerWebTestConfiguration {
   }
 
   @Bean
-  CustomerService customerService(InMemoryCustomerRepository customerRepository) {
-    return new CustomerService(customerRepository, UUID::randomUUID);
+  InMemoryOrderRepository orderRepository() {
+    return new InMemoryOrderRepository();
+  }
+
+  @Bean
+  CustomerService customerService(
+      InMemoryCustomerRepository customerRepository, InMemoryOrderRepository orderRepository) {
+    return new CustomerService(
+        customerRepository, new OrderQueryService(orderRepository), UUID::randomUUID);
   }
 }

@@ -15,6 +15,9 @@ import org.springframework.http.ResponseEntity;
 /**
  * Revisa el esqueleto de punta a punta con la aplicación completa: salud, seguridad, métricas y
  * la publicación del contrato.
+ *
+ * <p>Las métricas de la sincronización existen desde el arranque, en cero, para que las alertas
+ * y los tableros no dependan de que ya haya corrido una.
  */
 @RunningApplication
 class CustomerOrdersApplicationIT {
@@ -31,11 +34,21 @@ class CustomerOrdersApplicationIT {
   }
 
   @Test
-  void healthShowsMongoDbWithApiKey() {
+  void healthShowsMongoDbAndTheOrderSyncWithApiKey() {
     ResponseEntity<String> response = getWithApiKey("/actuator/health");
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(response.getBody()).contains("\"mongo\":{\"status\":\"UP\"");
+    assertThat(response.getBody())
+        .contains("\"mongo\":{\"status\":\"UP\"")
+        .contains("\"orderSync\":{\"status\":\"UP\"");
+  }
+
+  @Test
+  void readinessDoesNotDependOnTheOrderSystem() {
+    ResponseEntity<String> response = getWithApiKey("/actuator/health/readiness");
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody()).contains("\"mongo\"").doesNotContain("orderSync");
   }
 
   @Test
@@ -57,6 +70,16 @@ class CustomerOrdersApplicationIT {
     assertThat(anonymous.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     assertThat(authenticated.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(authenticated.getBody()).contains("jvm_memory_used_bytes");
+  }
+
+  @Test
+  void publishesTheSynchronizationMetricsFromTheStart() {
+    ResponseEntity<String> response = getWithApiKey("/actuator/prometheus");
+
+    assertThat(response.getBody())
+        .contains("orders_sync_seconds_count")
+        .contains("orders_sync_changes_total")
+        .contains("orders_sync_dirty_data_total");
   }
 
   @Test

@@ -16,6 +16,8 @@ La app queda en `http://localhost:8080`. `/actuator/health` está abierto; todo 
 
 Swagger UI queda en `http://localhost:8080/swagger-ui.html` y muestra el contrato del API. Para probar un endpoint desde ahí, captura la API key con el botón *Authorize*. Los ejemplos del contrato sirven para recorrer el CRUD de clientes: crea uno, agrégale direcciones y, antes de actualizarlo, consúltalo para mandar su `ETag` en `If-Match`.
 
+Los pedidos son de solo lectura: la app los copia del sistema de pedidos al arrancar y cada 5 minutos, y `POST /api/v1/sync` los copia a demanda. El cliente del ejemplo de `POST /api/v1/customers` ya tiene 3 pedidos: al crearlo, su `orders` los trae, y `GET /api/v1/orders/632005897` muestra un artículo sin detalle. Sin red, o si mockapi no responde, pon `ORDER_SYSTEM_SOURCE=json-copy` en `.env` para usar la copia JSON del repositorio.
+
 Para compilar y probar fuera de Docker hace falta el JDK 21. Maven no, porque el repo trae Maven Wrapper. Las pruebas unitarias, ArchUnit y Checkstyle corren sin Docker:
 
 ```powershell

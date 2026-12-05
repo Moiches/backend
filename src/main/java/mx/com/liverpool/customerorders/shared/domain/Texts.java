@@ -1,5 +1,7 @@
 package mx.com.liverpool.customerorders.shared.domain;
 
+import java.util.regex.Pattern;
+
 /**
  * Reglas comunes para los textos que llegan al dominio.
  *
@@ -8,7 +10,35 @@ package mx.com.liverpool.customerorders.shared.domain;
  */
 public final class Texts {
 
+  private static final Pattern WHITESPACE_RUN =
+      Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
+
   private Texts() {}
+
+  /**
+   * Reduce a un solo espacio cada tramo de espacios en blanco, como tabuladores o espacios
+   * repetidos. No quita los de los extremos.
+   *
+   * @param value el texto
+   * @return el texto con un solo espacio entre palabras
+   */
+  public static String collapseSpaces(String value) {
+    return WHITESPACE_RUN.matcher(value).replaceAll(" ");
+  }
+
+  /**
+   * Revisa un texto obligatorio y reduce a uno los espacios repetidos de su interior, como en
+   * {@code "L  SANTA FE"}.
+   *
+   * @param field nombre del dato, para el mensaje de error
+   * @param value el texto recibido
+   * @param maxLength largo máximo, ya sin los espacios de sobra
+   * @return el texto sin espacios en los extremos y con un solo espacio entre palabras
+   * @throws InvalidValueException si falta, queda vacío o rebasa el largo máximo
+   */
+  public static String requiredSingleSpaced(String field, String value, int maxLength) {
+    return required(field, value == null ? null : collapseSpaces(value), maxLength);
+  }
 
   /**
    * Revisa un texto obligatorio.
