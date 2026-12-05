@@ -2,7 +2,7 @@
 
 Este documento cierra la planeación del examen técnico backend: qué solución recomiendo a largo plazo, cómo se cubre cada requisito y en qué orden se construye. Las decisiones salieron de tres rondas de preguntas y viven en los [ADRs](adr/) y en el [glosario](../GLOSSARY.md); aquí solo se resumen y se enlazan.
 
-**Estado al 4 de diciembre de 2026:** Fases 1 a 5 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. Fase 6 casi cerrada: la demo ya corre en AWS y responde por HTTPS, con certificado de Let's Encrypt. Atlas Free responde los 15 casos de §6 igual que atlas-local. La cuenta, ya en el plan de pago, tiene las dos alertas de Budgets, los dos parámetros y el stack `CustomerOrders`, que `cdk deploy` creó desde cero. El primer despliegue desde GitHub Actions no pudo tomar el rol, porque el repo firma sus tokens con el sub inmutable de OIDC; con el stack corregido, el job repetido desplegó. Falta comprobar que un merge a `main` despliega solo, que la instancia sincroniza cada 5 minutos y que la URL responde con la API key.
+**Estado al 4 de diciembre de 2026:** Fases 1 a 6 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. La demo corre en AWS con Atlas Free: `cdk deploy` creó el stack desde cero, cada merge a `main` la despliega solo, la instancia sincroniza los pedidos cada 5 minutos y la URL responde por HTTPS con la API key. De la Fase 7 ya están el README, los diagramas y la colección `.http`; faltan el video y el mensaje de entrega.
 
 ## 1. La solución recomendada a largo plazo
 
