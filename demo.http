@@ -7,6 +7,9 @@
 # Apunta a la app local (docker compose up --build) con la clave de demo de .env.example. Para la
 # nube, cambia @baseUrl por https://32-198-220-99.sslip.io y @apiKey por la clave del mensaje de
 # entrega, sin guardarla en el repo.
+#
+# La app arranca con 6 clientes de prueba (perfil demo). María no está entre ellos, para darla de
+# alta aquí y ver que nace con sus pedidos.
 
 @baseUrl = http://localhost:8080
 @apiKey = demo-api-key-local-only
@@ -59,7 +62,7 @@ Content-Type: application/json
 GET {{baseUrl}}/api/v1/customers/{{userId}}
 X-API-Key: {{apiKey}}
 
-### Clientes por página, ordenados por userId
+### Clientes por página, ordenados por userId: los 6 de prueba y María
 GET {{baseUrl}}/api/v1/customers?page=0&size=20
 X-API-Key: {{apiKey}}
 

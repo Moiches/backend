@@ -8,7 +8,7 @@ Solución al examen técnico backend de Liverpool: APIs de clientes, direcciones
 
 ## Pruébalo en la nube
 
-La demo corre en AWS, con su contrato en [Swagger UI](https://32-198-220-99.sslip.io/swagger-ui.html). [`/actuator/health`](https://32-198-220-99.sslip.io/actuator/health) está abierto; todo `/api/v1/**` exige el encabezado `X-API-Key`, cuya clave va en el mensaje de entrega y no en el repo. En Swagger UI se captura con el botón *Authorize*.
+La demo corre en AWS, con su contrato en [Swagger UI](https://32-198-220-99.sslip.io/swagger-ui.html). [`/actuator/health`](https://32-198-220-99.sslip.io/actuator/health) está abierto; todo `/api/v1/**` exige el encabezado `X-API-Key`, cuya clave va en el mensaje de entrega y no en el repo. En Swagger UI se captura con el botón *Authorize*. Trae los mismos 6 clientes de prueba que el arranque local.
 
 ## Cómo correrlo en local
 
@@ -22,9 +22,11 @@ docker compose up --build
 
 La app queda en `http://localhost:8080` junto con MongoDB Atlas Local. `/actuator/health` está abierto; todo `/api/v1/**` exige el encabezado `X-API-Key` con la clave de demo de [.env.example](.env.example).
 
+Arranca con 6 clientes de prueba del perfil `demo`, todos con correos `@example.com`: uno por cada `userId` del sistema de pedidos salvo el de María, y uno sin pedidos. `GET /api/v1/customers` los lista, cada uno con sus pedidos en `orders`. Reiniciar no los duplica, y con `SPRING_PROFILES_ACTIVE=default` en `.env` no se siembran.
+
 Swagger UI queda en `http://localhost:8080/swagger-ui.html` y muestra el contrato del API. Para probar un endpoint desde ahí, captura la API key con el botón *Authorize*. Los ejemplos del contrato sirven para recorrer el CRUD de clientes: crea uno, agrégale direcciones y, antes de actualizarlo, consúltalo para mandar su `ETag` en `If-Match`.
 
-Los pedidos son de solo lectura: la app los copia del sistema de pedidos al arrancar y cada 5 minutos, y `POST /api/v1/sync` los copia a demanda. El cliente del ejemplo de `POST /api/v1/customers` ya tiene 3 pedidos: al crearlo, su `orders` los trae, y `GET /api/v1/orders/632005897` muestra un artículo sin detalle. Sin red, o si mockapi no responde, pon `ORDER_SYSTEM_SOURCE=json-copy` en `.env` para usar la copia JSON del repositorio.
+Los pedidos son de solo lectura: la app los copia del sistema de pedidos al arrancar y cada 5 minutos, y `POST /api/v1/sync` los copia a demanda. María, el cliente del ejemplo de `POST /api/v1/customers`, no está entre los de prueba: al crearlo, su `orders` ya trae sus 3 pedidos, y `GET /api/v1/orders/632005897` muestra un artículo sin detalle. Sin red, o si mockapi no responde, pon `ORDER_SYSTEM_SOURCE=json-copy` en `.env` para usar la copia JSON del repositorio.
 
 La búsqueda flexible tiene dos endpoints: `GET /api/v1/orders/search` busca pedidos por `orderRef`, `orderStatus` (la fecha estimada de entrega) y `storeName`, y `GET /api/v1/items/search` busca artículos por `displayName`. `storeName=monterey` encuentra «Monterrey Centro», y `displayName=playstation`, «Play Station 5». La búsqueda se pone al día unos segundos después de cada sincronización.
 

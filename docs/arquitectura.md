@@ -42,7 +42,7 @@ Dentro del API, cada módulo es un hexágono. Los adaptadores de entrada llaman 
 ```mermaid
 flowchart TB
     subgraph clientes ["Clientes"]
-        cIn["CustomerController<br/>ShippingAddressController<br/>OrdersSynchronizedListener"]
+        cIn["CustomerController<br/>ShippingAddressController<br/>OrdersSynchronizedListener<br/>DemoCustomerSeeder"]
         cApp["CustomerService"]
         cOut["MongoCustomerRepository"]
     end

@@ -2,7 +2,7 @@
 
 Este documento cierra la planeación del examen técnico backend: qué solución recomiendo a largo plazo, cómo se cubre cada requisito y en qué orden se construye. Las decisiones salieron de tres rondas de preguntas y viven en los [ADRs](adr/) y en el [glosario](../GLOSSARY.md); aquí solo se resumen y se enlazan.
 
-**Estado al 4 de diciembre de 2026:** Fases 1 a 6 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. La demo corre en AWS con Atlas Free: `cdk deploy` creó el stack desde cero, cada merge a `main` la despliega solo, la instancia sincroniza los pedidos cada 5 minutos y la URL responde por HTTPS con la API key. De la Fase 7 ya están el README, los diagramas y la colección `.http`; faltan el video y el mensaje de entrega.
+**Estado al 4 de diciembre de 2026:** Fases 1 a 6 cerradas, salvo las capturas de la Fase 1 y la protección de `main`. La demo corre en AWS con Atlas Free: `cdk deploy` creó el stack desde cero, cada merge a `main` la despliega solo, la instancia sincroniza los pedidos cada 5 minutos y la URL responde por HTTPS con la API key. De la Fase 7 ya están el README, los diagramas, la colección `.http` y el perfil `demo`; faltan el video y el mensaje de entrega.
 
 ## 1. La solución recomendada a largo plazo
 
@@ -316,7 +316,7 @@ Si Docker Desktop no instala o falla, el plan B es Docker Engine dentro de Ubunt
 
 - `docker compose up` levanta la app y `mongodb-atlas-local`, fijada a una versión 8.0 como la de Atlas Free. Quien evalúa solo necesita Docker; Swagger UI queda en `http://localhost:8080/swagger-ui.html`.
 - Dockerfile multi-stage: compila con JDK 21 y corre en JRE 21 con capas extraídas, usuario no root y `-XX:MaxRAMPercentage=75`.
-- El perfil `demo` siembra 7 clientes ficticios con correos `@example.com`, sin duplicarlos si se vuelve a correr: uno por cada `userId` real del sistema de pedidos (incluido `12665a1b2c3d4e5f6a7b8c9d0e`, que no es UUID) y uno sin pedidos.
+- El perfil `demo` siembra 6 clientes ficticios con correos `@example.com`, sin duplicarlos si se vuelve a correr: uno por cada `userId` real del sistema de pedidos (incluido `12665a1b2c3d4e5f6a7b8c9d0e`, que no es UUID) salvo el de María, y uno sin pedidos. A María la dan de alta el ejemplo del contrato y `demo.http`, para mostrar que nace con sus 3 pedidos. Lo activan el Compose local y el perfil `cloud`, que lo incluye.
 - El puerto `OrderSystem` tiene un segundo adaptador que lee una copia de los JSON guardada en el repo. Se elige por configuración y mantiene viva la demo aunque mockapi.io desaparezca.
 
 ### Nube
@@ -340,7 +340,7 @@ Según [ADR-0015](adr/0015-ec2-con-docker-y-atlas-free.md):
   - el proveedor OIDC de GitHub, si la cuenta no lo tiene, y un rol de IAM para que GitHub Actions publique la imagen para ARM en ECR Public y despliegue con Run Command, sin llaves guardadas ni permisos sobre la infraestructura;
   - el documento de Run Command con que se despliega: escribe Compose, Caddy y el script de despliegue en la instancia, y solo acepta imágenes de ECR Public.
 - **En la instancia:**
-  - la app con el perfil `cloud` y un límite de memoria, para que la JVM deje espacio a Caddy y al sistema en los 2 GB;
+  - la app con el perfil `cloud`, que incluye `demo`, y un límite de memoria, para que la JVM deje espacio a Caddy y al sistema en los 2 GB;
   - Caddy, con un certificado de Let's Encrypt para un nombre que apunte a la Elastic IP: un dominio propio o uno de sslip.io;
   - los logs, con la rotación de Docker.
 - **Al terminar la evaluación:** se borra el repositorio de ECR Public con sus imágenes, se corre `cdk destroy` y después se borran el stack `CDKToolkit`, su bucket y los dos parámetros ([guía de despliegue](despliegue.md#al-terminar-la-evaluación)).
