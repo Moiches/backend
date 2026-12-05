@@ -22,5 +22,7 @@ services:
       API_KEY: ${API_KEY:-demo-api-key-local-only}
       # De dónde salen los pedidos: mockapi, o json-copy para la copia del repositorio sin red.
       ORDER_SYSTEM_SOURCE: ${ORDER_SYSTEM_SOURCE:-mockapi}
+      # El perfil demo siembra 6 clientes de prueba al arrancar (ver .env.example).
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
     ports:
       - "127.0.0.1:8080:8080"
